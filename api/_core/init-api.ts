@@ -1,8 +1,8 @@
 // @ts-nocheck
 import { Express } from 'express';
 // @ts-nocheck
-import { getDb } from '../db.js';
-import bcrypt from 'bcrypt';
+import { getDB } from '../db.js';
+import bcrypt from 'bcryptjs';
 import { users } from '../../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 
@@ -12,7 +12,7 @@ export async function registerInitRoutes(app: Express) {
     try {
       console.log('[Init] Received init-admin request');
       
-      const db = await getDb();
+      const db = await getDB();
       if (!db) {
         console.error('[Init] Database not connected');
         return res.status(500).json({ 
@@ -79,7 +79,7 @@ export async function registerInitRoutes(app: Express) {
   // 檢查資料庫連線狀態
   app.get('/api/health/db', async (req, res) => {
     try {
-      const db = await getDb();
+      const db = await getDB();
       if (!db) {
         return res.status(503).json({ 
           status: 'disconnected',

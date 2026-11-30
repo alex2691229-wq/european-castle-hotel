@@ -1,4 +1,4 @@
-import mysql from 'mysql2/promise.js';
+import mysql from 'mysql2/promise';
 
 // 從 DATABASE_URL 解析連接信息
 const dbUrl = process.env.DATABASE_URL;
