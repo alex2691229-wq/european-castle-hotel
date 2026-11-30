@@ -343,7 +343,7 @@ export const appRouter = router({
           });
         }
         try {
-          const { uploadToImgur } = await import('../_core/imgur');
+          const { uploadToImgur } = await import('./_core/imgur');
           const result = await uploadToImgur(input.imageBase64, clientId);
           return { url: result.url, deleteHash: result.deleteHash };
         } catch (error) {

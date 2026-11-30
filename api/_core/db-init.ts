@@ -1,6 +1,6 @@
 // @ts-nocheck
-import mysql from 'mysql2/promise.js';
-import bcrypt from 'bcrypt';
+import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
 
 const connectionConfig = {
   host: 'gateway01.ap-northeast-1.prod.aws.tidbcloud.com',

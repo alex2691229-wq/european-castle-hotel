@@ -3,6 +3,8 @@ import "dotenv/config";
 import express from 'express';
 import { createServer } from 'http';
 import net from 'net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import multer from 'multer';
 import { createExpressMiddleware } from '@trpc/server/adapters/express';
 import { registerOAuthRoutes } from './oauth.js';
@@ -12,8 +14,8 @@ import { serveStatic } from './vite.js';
 import { wsManager } from '../websocket.js';
 import { initializeSchedulers } from '../schedulers/reminder-scheduler.js';
 import { handleUpload } from './upload.js';
-import { getDb } from '../db.js';
-import bcrypt from 'bcrypt';
+import { getDB } from '../db.js';
+import bcrypt from 'bcryptjs';
 import { sign } from './jwt.js';
 import { users } from '../../drizzle/schema.js';
 import { registerInitRoutes } from './init-api.js';
@@ -95,7 +97,7 @@ async function startServer() {
         return res.status(400).json({ error: 'Missing username or password' });
       }
       
-      const db = await getDb();
+      const db = await getDB();
       if (!db) {
         console.error('[Login] Database not connected');
         return res.status(500).json({ error: 'Database connection failed' });
@@ -148,7 +150,7 @@ async function startServer() {
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     try {
-      const { setupVite } = await import("./vite");
+      const { setupVite } = await import("./vite.js");
       await setupVite(app, server);
     } catch (error) {
       console.warn("[Server] Failed to setup Vite in development mode:", error);
@@ -171,4 +173,10 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+const entryArg = process.argv[1];
+const isDirectRun = Boolean(
+  entryArg && import.meta.url === pathToFileURL(path.resolve(entryArg)).href
+);
+if (isDirectRun) {
+  startServer().catch(console.error);
+}
