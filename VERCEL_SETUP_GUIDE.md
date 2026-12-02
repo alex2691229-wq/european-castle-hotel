@@ -76,7 +76,8 @@ npm install --legacy-peer-deps
    - 應返回 JSON：`{ "env": "production", "db": "check_pending", "version": "Production-v2.1" }`
 
 3. **登入頁面**：`https://your-domain.vercel.app/login`
-   - 應使用環境變數 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 所建立的管理員登入。舊的預設密碼已外洩，必須更換。
+   - 應使用輪換後的管理員密碼登入。舊的預設密碼已外洩，必須更換。
+   - 更換方式：在 Vercel 設定 `ADMIN_PASSWORD` 為新密碼，並把 `ADMIN_PASSWORD_RESET` 設為 `true`，重新部署。看到日誌 `Unset ADMIN_PASSWORD_RESET` 後，把該變數改回 `false` 再部署一次。沒有對應的 HTTP 路由。
 
 ## 常見問題排查
 
