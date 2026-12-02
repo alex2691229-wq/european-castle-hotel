@@ -46,96 +46,14 @@ export const appRouter = router({
         password: z.string(),
       }))
       .mutation(async ({ input, ctx }) => {
-        // 超級門邏輯：如果是預設 admin 帳號，直接驗證並自動創建/更新
-        if (input.username === 'admin' && (input.password === '123456' || input.password === 'admin123')) {
-          console.log('[AUTH] Superdoor: Processing admin login');
-          
-          // 嘗試從數據庫查詢用戶
-          let user = await db.getUserByUsername(input.username);
-          
-          // 如果用戶不存在，創建新用戶
-          if (!user) {
-            console.log('[AUTH] Superdoor: Admin user not found, creating...');
-            const passwordHash = await bcrypt.hash(input.password, 10);
-            try {
-              await db.upsertUser({
-                username: 'admin',
-                passwordHash,
-                name: '管理員',
-                role: 'admin',
-                loginMethod: 'password',
-                status: 'active',
-              });
-              user = await db.getUserByUsername(input.username);
-              console.log('[AUTH] Superdoor: Admin user created successfully');
-            } catch (error) {
-              console.error('[AUTH] Superdoor: Failed to create admin user:', error);
-              throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法創建管理員帳號' });
-            }
-          }
-          
-          // 如果用戶存在但密碼雜湊為空，更新密碼
-          if (user && !user.passwordHash) {
-            console.log('[AUTH] Superdoor: Admin password hash is empty, updating...');
-            const passwordHash = await bcrypt.hash(input.password, 10);
-            try {
-              await db.upsertUser({
-                username: 'admin',
-                passwordHash,
-                name: '管理員',
-                role: 'admin',
-                loginMethod: 'password',
-                status: 'active',
-              });
-              user = await db.getUserByUsername(input.username);
-              console.log('[AUTH] Superdoor: Admin password updated successfully');
-            } catch (error) {
-              console.error('[AUTH] Superdoor: Failed to update admin password:', error);
-              throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法更新管理員密碼' });
-            }
-          }
-          
-          // 驗證用戶存在且是 admin
-          if (!user || user.role !== 'admin') {
-            console.error('[AUTH] Superdoor: User is not admin or not found after creation');
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-          
-          // 驗證密碼
-          if (!user.passwordHash) {
-            console.error('[AUTH] Superdoor: Password hash is still empty');
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-          
-          const passwordMatch = await bcrypt.compare(input.password, user.passwordHash);
-          if (!passwordMatch) {
-            console.error('[AUTH] Superdoor: Password mismatch');
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-          
-          console.log('[AUTH] Superdoor: Admin login successful');
-          // 繼續執行正常的登入流程
-        } else {
-          // 非 admin 用戶的正常登入流程
-          const user = await db.getUserByUsername(input.username);
-          
-          if (!user || user.role !== 'admin') {
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-          
-          if (!user.passwordHash) {
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-          
-          const passwordMatch = await bcrypt.compare(input.password, user.passwordHash);
-          if (!passwordMatch) {
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
-          }
-        }
-        
-        // 重新查詢用戶以獲得最新信息
         const user = await db.getUserByUsername(input.username);
-        if (!user) {
+
+        if (!user || user.role !== 'admin' || !user.passwordHash) {
+          throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
+        }
+
+        const passwordMatch = await bcrypt.compare(input.password, user.passwordHash);
+        if (!passwordMatch) {
           throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
         }
         

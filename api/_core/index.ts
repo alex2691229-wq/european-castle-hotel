@@ -1,6 +1,7 @@
 // @ts-nocheck
 import "dotenv/config";
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
 import net from 'net';
 import path from 'node:path';
@@ -39,9 +40,19 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+function blockSetupRoutes(req, res, next) {
+  const path = req.path || '';
+  const blocked = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
+  if (blocked.some(prefix => path === prefix || path.startsWith(`${prefix}/`))) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  next();
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  app.use(blockSetupRoutes);
 
   // CORS 設定 - 允許所有訪問
   app.use((req, res, next) => {
@@ -63,6 +74,7 @@ async function startServer() {
   // 配置身體解析器，支持較大的檔案上傳
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.use(cookieParser());
   // Health Check 路由
   app.get('/api/status', (req, res) => {
     res.json({

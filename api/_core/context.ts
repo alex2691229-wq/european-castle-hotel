@@ -1,9 +1,25 @@
 import type { User } from '../../drizzle/schema.js';
 import type { IncomingMessage } from 'http';
 import type { ServerResponse } from 'http';
+import { parse as parseCookieHeader } from 'cookie';
 import { sdk } from './sdk.js';
 import { verify } from './jwt.js';
 import { COOKIE_NAME } from '../_shared/const.js';
+
+function readCookies(req: { cookies?: Record<string, unknown>; headers?: { cookie?: string | string[] } }): Record<string, string> {
+  if (req.cookies && typeof req.cookies === "object") {
+    const parsed: Record<string, string> = {};
+    for (const [key, value] of Object.entries(req.cookies)) {
+      if (typeof value === "string") parsed[key] = value;
+    }
+    if (Object.keys(parsed).length > 0) return parsed;
+  }
+
+  const header = req.headers?.cookie;
+  const raw = Array.isArray(header) ? header.join("; ") : header;
+  if (!raw) return {};
+  return parseCookieHeader(raw);
+}
 
 export type TrpcContext = {
   req: IncomingMessage | any;
@@ -24,8 +40,7 @@ export async function createContext(
   } catch (error) {
     // 如果 SDK 驗證失敗，嘗試驗證本地 JWT token
     try {
-      const cookies = opts.req.cookies || {};
-      const token = cookies[COOKIE_NAME];
+      const token = readCookies(opts.req)[COOKIE_NAME];
       console.log(`[AUTH] Cookie name: ${COOKIE_NAME}, Token exists: ${!!token}`);
       
       if (token) {

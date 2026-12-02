@@ -4,7 +4,11 @@ process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
 import mysql from 'mysql2/promise';
 
 const localDbUrl = process.env.DATABASE_URL;
-const vercelDbUrl = 'mysql://2p8ob8h7CK7Zznh.root:vNmR8q3aVoJTs6To@gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/test?ssl=true';
+const vercelDbUrl = process.env.VERCEL_DATABASE_URL;
+if (!localDbUrl || !vercelDbUrl) {
+  console.error('DATABASE_URL and VERCEL_DATABASE_URL environment variables are required');
+  process.exit(1);
+}
 
 async function parseUrl(urlStr) {
   const url = new URL(urlStr);

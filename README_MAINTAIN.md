@@ -73,7 +73,7 @@ dist/
 ```json
 {
   "username": "admin",
-  "password": "123456"
+  "password": "<ADMIN_PASSWORD>"
 }
 ```
 
@@ -139,7 +139,7 @@ app.use(cors());
 
 | 帳號 | 密碼 | 角色 |
 |------|------|------|
-| `admin` | `123456` | 管理員 |
+| `ADMIN_USERNAME`（預設 admin） | `ADMIN_PASSWORD` 環境變數 | 管理員 |
 
 ---
 
