@@ -1,10 +1,25 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { v2 as cloudinary } from 'cloudinary';
 
-// 配置 Cloudinary
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || 'dqhct1qfx',
-});
+function requireCloudinarySetting(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`${name} environment variable is not set`);
+  }
+  return value;
+}
+
+function configureCloudinary() {
+  const cloudName = requireCloudinarySetting('CLOUDINARY_CLOUD_NAME');
+  const apiKey = requireCloudinarySetting('CLOUDINARY_API_KEY');
+  const apiSecret = requireCloudinarySetting('CLOUDINARY_API_SECRET');
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+  });
+  return cloudName;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CORS Headers
@@ -20,8 +35,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     // GET 請求：返回上傳簽名（用於客戶端上傳）
     if (req.method === 'GET') {
-      const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'dqhct1qfx';
-      const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET || 'european_castle_hotel';
+      const cloudName = configureCloudinary();
+      const uploadPreset = process.env.CLOUDINARY_UPLOAD_PRESET;
+      if (!uploadPreset) {
+        return res.status(500).json({
+          error: 'CLOUDINARY_UPLOAD_PRESET environment variable is not set'
+        });
+      }
       
       return res.status(200).json({
         success: true,
@@ -53,6 +73,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       console.log('[Upload] Uploading image:', filename || 'unnamed');
+      configureCloudinary();
 
       try {
         // 使用 Cloudinary 上傳 base64 圖片

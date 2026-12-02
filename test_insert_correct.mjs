@@ -1,4 +1,4 @@
-import mysql from 'mysql2/promise.js';
+import mysql from 'mysql2/promise';
 
 const dbUrl = process.env.DATABASE_URL;
 const pool = mysql.createPool(dbUrl);

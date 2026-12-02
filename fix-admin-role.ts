@@ -1,15 +1,28 @@
 import mysql from 'mysql2/promise';
 
 async function fix() {
-  const dbUrl = "mysql://2p8ob8h7CK7Zznh.root:vNmR8q3aVoJTs6To@gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/test";
-  const connection = await mysql.createConnection({ uri: dbUrl, ssl: { rejectUnauthorized: true } });
-  
-  console.log("🛠️ 正在提升 admin 權限至 'admin'...");
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) {
+    console.error('DATABASE_URL environment variable is not set');
+    process.exit(1);
+  }
+
+  const connection = await mysql.createConnection({
+    uri: dbUrl,
+    ssl: dbUrl.includes('ssl=false') ? undefined : { rejectUnauthorized: true },
+  });
+
+  const username = process.env.ADMIN_USERNAME || 'admin';
   await connection.query(
-    "UPDATE users SET role = 'admin' WHERE username = 'admin'"
+    "UPDATE users SET role = 'admin' WHERE username = ?",
+    [username]
   );
-  
-  console.log("✅ 權限更新成功！");
+
+  console.log('Admin role updated');
   await connection.end();
 }
-fix();
+
+fix().catch(error => {
+  console.error(error instanceof Error ? error.message : 'unknown error');
+  process.exit(1);
+});

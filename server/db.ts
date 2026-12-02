@@ -197,6 +197,21 @@ export async function getUserByUsername(username: string): Promise<InsertUser | 
   }
 }
 
+export async function getAllUsers(): Promise<InsertUser[]> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot list users: database not available");
+    return [];
+  }
+
+  try {
+    return await db.select().from(users);
+  } catch (error) {
+    console.error("[Database] Error in getAllUsers:", error);
+    throw error;
+  }
+}
+
 export async function updateUserLastSignedIn(userId: number): Promise<void> {
   const db = await getDb();
   if (!db) {

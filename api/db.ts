@@ -234,6 +234,8 @@ export async function ensureDB(): Promise<MySql2Database> {
   return getDB();
 }
 
+export const getDb = getDB;
+
 // Room Type queries
 export async function getAllRoomTypes(): Promise<RoomType[]> {
   try {

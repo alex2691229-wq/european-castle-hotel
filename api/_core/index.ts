@@ -1,8 +1,11 @@
 // @ts-nocheck
 import "dotenv/config";
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { createServer } from 'http';
 import net from 'net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import multer from 'multer';
 import { createExpressMiddleware } from '@trpc/server/adapters/express';
 import { registerOAuthRoutes } from './oauth.js';
@@ -12,8 +15,8 @@ import { serveStatic } from './vite.js';
 import { wsManager } from '../websocket.js';
 import { initializeSchedulers } from '../schedulers/reminder-scheduler.js';
 import { handleUpload } from './upload.js';
-import { getDb } from '../db.js';
-import bcrypt from 'bcrypt';
+import { getDB } from '../db.js';
+import bcrypt from 'bcryptjs';
 import { sign } from './jwt.js';
 import { users } from '../../drizzle/schema.js';
 import { registerInitRoutes } from './init-api.js';
@@ -37,9 +40,19 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+function blockSetupRoutes(req, res, next) {
+  const path = req.path || '';
+  const blocked = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
+  if (blocked.some(prefix => path === prefix || path.startsWith(`${prefix}/`))) {
+    return res.status(404).json({ error: 'Not found' });
+  }
+  next();
+}
+
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  app.use(blockSetupRoutes);
 
   // CORS 設定 - 允許所有訪問
   app.use((req, res, next) => {
@@ -61,6 +74,7 @@ async function startServer() {
   // 配置身體解析器，支持較大的檔案上傳
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.use(cookieParser());
   // Health Check 路由
   app.get('/api/status', (req, res) => {
     res.json({
@@ -95,7 +109,7 @@ async function startServer() {
         return res.status(400).json({ error: 'Missing username or password' });
       }
       
-      const db = await getDb();
+      const db = await getDB();
       if (!db) {
         console.error('[Login] Database not connected');
         return res.status(500).json({ error: 'Database connection failed' });
@@ -148,7 +162,7 @@ async function startServer() {
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     try {
-      const { setupVite } = await import("./vite");
+      const { setupVite } = await import("./vite.js");
       await setupVite(app, server);
     } catch (error) {
       console.warn("[Server] Failed to setup Vite in development mode:", error);
@@ -171,4 +185,10 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+const entryArg = process.argv[1];
+const isDirectRun = Boolean(
+  entryArg && import.meta.url === pathToFileURL(path.resolve(entryArg)).href
+);
+if (isDirectRun) {
+  startServer().catch(console.error);
+}

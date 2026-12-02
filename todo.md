@@ -47,7 +47,7 @@
 ## 環境變數要求
 
 ```
-DATABASE_URL=mysql://user:password@gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/test?ssl=true
+DATABASE_URL=mysql://user:password@host:4000/database?ssl=true
 ```
 
 ---
@@ -264,7 +264,7 @@ DATABASE_URL=mysql://user:password@gateway01.ap-northeast-1.prod.aws.tidbcloud.c
 ## 🟢 Superdoor 邏輯和登入修復 - 完成
 
 - [x] 添加 Superdoor 邏輯到登入路由
-- [x] 如果 admin/123456 失敗，強制創建帳號
+- [x] 移除會在登入失敗時自動建立管理員的後門
 - [x] 驗證 bcryptjs 密碼比較邏輯
 - [x] 本地編譯驗證成功
 
@@ -279,9 +279,9 @@ DATABASE_URL=mysql://user:password@gateway01.ap-northeast-1.prod.aws.tidbcloud.c
 
 ## 🟢 管理員登入和房型管理 - 已完成
 
-- [x] 重置 admin 帳號密碼為 123456
+- [x] 管理員密碼改由環境變數提供，文件不再記載密碼
 - [x] 驗證 bcryptjs 密碼比較邏輯
-- [x] 成功用 admin/123456 登入管理後台
+- [x] 使用環境變數中的管理員密碼登入管理後台
 - [x] 驗證房型管理頁面正常顯示
 - [x] 確認 12 個房型數據正確加載
 - [x] 驗證新增房型表單可用
@@ -354,7 +354,7 @@ DATABASE_URL=mysql://user:password@gateway01.ap-northeast-1.prod.aws.tidbcloud.c
 - [x] 修復 TiDB Cloud 數據庫連接配置（URL 解析）
 - [x] 驗證 TiDB Cloud 表結構已創建（12 個表）
 - [x] 驗證房型數據已存在（13 個房型）
-- [x] 重置 TiDB Cloud 數據庫密碼（vNmR8q3aVoJTs6To）
+- [x] 重置 TiDB Cloud 數據庫密碼（密碼已從文件移除，必須在控制台輪換）
 - [x] 更新 Vercel 環境變數
 - [ ] 在 Vercel 上手動觸發重新部署
 - [ ] 驗證 API 查詢恢復（房型列表頁面）

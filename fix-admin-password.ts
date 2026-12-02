@@ -2,19 +2,34 @@ import mysql from 'mysql2/promise';
 import bcrypt from 'bcryptjs';
 
 async function fix() {
-  const dbUrl = "mysql://2p8ob8h7CK7Zznh.root:vNmR8q3aVoJTs6To@gateway01.ap-northeast-1.prod.aws.tidbcloud.com:4000/test";
-  const connection = await mysql.createConnection({ uri: dbUrl, ssl: { rejectUnauthorized: true } });
-  
-  const salt = await bcrypt.genSalt(10);
-  const hash = await bcrypt.hash("123456", salt);
-  
-  console.log("🛠️ 正在更新 Admin 密碼為正確的 Bcrypt 格式...");
+  const dbUrl = process.env.DATABASE_URL;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!dbUrl) {
+    console.error('DATABASE_URL environment variable is not set');
+    process.exit(1);
+  }
+  if (!password) {
+    console.error('ADMIN_PASSWORD environment variable is not set');
+    process.exit(1);
+  }
+
+  const connection = await mysql.createConnection({
+    uri: dbUrl,
+    ssl: dbUrl.includes('ssl=false') ? undefined : { rejectUnauthorized: true },
+  });
+
+  const hash = await bcrypt.hash(password, 10);
+  const username = process.env.ADMIN_USERNAME || 'admin';
   await connection.query(
-    "UPDATE users SET passwordHash = ? WHERE username = 'admin'",
-    [hash]
+    'UPDATE users SET passwordHash = ? WHERE username = ?',
+    [hash, username]
   );
-  
-  console.log("✅ 更新成功！現在可以用 admin / 123456 登入了。");
+
+  console.log('Admin password updated from ADMIN_PASSWORD');
   await connection.end();
 }
-fix();
+
+fix().catch(error => {
+  console.error(error instanceof Error ? error.message : 'unknown error');
+  process.exit(1);
+});

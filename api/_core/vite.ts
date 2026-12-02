@@ -9,7 +9,7 @@ import path from 'path';
 export async function setupVite(app: Express, server: Server) {
   // 動態導入 vite 以避免在生產環境中被打包
   const { createServer: createViteServer } = await import("vite");
-  const viteConfig = (await import("../../vite.config")).default;
+  const viteConfig = (await import("../../vite.config.js")).default;
   
   const serverOptions = {
     middlewareMode: true,
