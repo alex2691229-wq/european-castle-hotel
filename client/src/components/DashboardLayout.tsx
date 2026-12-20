@@ -46,8 +46,7 @@ export default function DashboardLayout({
     const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
-  // 權限驗證已移除 - 所有人都可以訪問後台
-  const user = { name: '管理員' }; // 模擬用戶
+  const { user, loading, isAuthenticated } = useAuth();
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -77,9 +76,7 @@ function DashboardLayoutContent({
   children,
   setSidebarWidth,
 }: DashboardLayoutContentProps) {
-  // 權限驗證已移除
-  const user = { name: '管理員', email: 'admin@example.com' };
-  const logout = () => { window.location.href = '/'; };
+  const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";

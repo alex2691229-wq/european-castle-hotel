@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2, Upload, X, Save } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 export default function HomeManagement() {
   const [, navigate] = useLocation();
@@ -65,12 +66,10 @@ export default function HomeManagement() {
     setUploadingSection("carousel");
     
     try {
-      // 完全繞過上傳 - 直接使用占位符
       const newImages: string[] = [];
       for (const file of Array.from(files)) {
-        console.log('[HomeManagement] File selected:', file.name);
-        const placeholderUrl = 'https://placehold.co/1200x400?text=Image+Saved+Locally';
-        newImages.push(placeholderUrl);
+        const imageUrl = await uploadAdminImage(file);
+        newImages.push(imageUrl);
       }
       
       const updatedImages = [...carouselImages, ...newImages];
@@ -89,6 +88,8 @@ export default function HomeManagement() {
         console.error('Save failed:', error);
         toast.error('保存失敗，請手動點擊儲存設定');
       }
+    } catch (error: any) {
+      toast.error(error?.message || "圖片上傳失敗");
     } finally {
       setIsUploading(false);
       setUploadingSection("");
@@ -103,9 +104,7 @@ export default function HomeManagement() {
     setUploadingSection(section);
 
     try {
-      // 完全繞過上傳 - 直接使用占位符
-      console.log('[HomeManagement] File selected for', section, ':', file.name);
-      const placeholderUrl = 'https://placehold.co/600x400?text=Image+Saved+Locally';
+      const placeholderUrl = await uploadAdminImage(file);
       
       setFeatureImages({
         ...featureImages,
@@ -125,6 +124,8 @@ export default function HomeManagement() {
         console.error('Save failed:', error);
         toast.error('保存失敗，請手動點擊儲存設定');
       }
+    } catch (error: any) {
+      toast.error(error?.message || "圖片上傳失敗");
     } finally {
       setIsUploading(false);
       setUploadingSection("");

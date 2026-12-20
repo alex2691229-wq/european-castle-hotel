@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, Edit2, Upload } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 export default function FeaturedServicesManagement() {
   const [services, setServices] = useState<any[]>([]);
@@ -64,20 +65,20 @@ export default function FeaturedServicesManagement() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // 完全繞過上傳 - 直接使用占位符
-    console.log('[FeaturedServices] File selected:', file.name);
-    const placeholderUrl = 'https://placehold.co/600x400?text=Image+Saved+Locally';
-    
-    if (editingId === serviceId) {
-      setEditingData({ ...editingData, image: placeholderUrl });
-    } else {
-      const updatedServices = services.map((s) =>
-        s.id === serviceId ? { ...s, image: placeholderUrl } : s
-      );
-      setServices(updatedServices);
+    try {
+      const imageUrl = await uploadAdminImage(file);
+      if (editingId === serviceId) {
+        setEditingData({ ...editingData, image: imageUrl });
+      } else {
+        const updatedServices = services.map((s) =>
+          s.id === serviceId ? { ...s, image: imageUrl } : s
+        );
+        setServices(updatedServices);
+      }
+      toast.success("圖片已上傳");
+    } catch (error: any) {
+      toast.error(error?.message || "圖片上傳失敗");
     }
-
-    toast.success("圖片已保存（本地）");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

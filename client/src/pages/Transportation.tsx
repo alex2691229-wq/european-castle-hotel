@@ -1,6 +1,14 @@
 import React from 'react';
 import { MapPin, Phone, Mail, Clock, AlertCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  HOTEL_EMAIL,
+  HOTEL_FULL_ADDRESS,
+  HOTEL_HIGHWAY,
+  HOTEL_HOURS,
+  HOTEL_PHONE,
+  HOTEL_STATION_ACCESS,
+} from "@/lib/hotel-contact";
 
 export default function Transportation() {
   return (
@@ -29,7 +37,7 @@ export default function Transportation() {
                 <div>
                   <h3 className="text-xl font-semibold mb-2">飯店地址</h3>
                   <p className="text-muted-foreground mb-4">
-                    台南市新營區長榮路一段41號
+                    {HOTEL_FULL_ADDRESS}
                   </p>
                   <div className="space-y-2 text-sm">
                     <p>
@@ -51,21 +59,21 @@ export default function Transportation() {
                   <Phone className="w-6 h-6 text-primary flex-shrink-0" />
                   <div>
                     <p className="text-sm text-muted-foreground">電話</p>
-                    <p className="font-semibold">06-635-9577</p>
+                    <p className="font-semibold">{HOTEL_PHONE}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <Mail className="w-6 h-6 text-primary flex-shrink-0" />
                   <div>
                     <p className="text-sm text-muted-foreground">電子郵件</p>
-                    <p className="font-semibold">castle6359577@gmail.com</p>
+                    <p className="font-semibold">{HOTEL_EMAIL}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <Clock className="w-6 h-6 text-primary flex-shrink-0" />
                   <div>
                     <p className="text-sm text-muted-foreground">營業時間</p>
-                    <p className="font-semibold">24 小時營業</p>
+                    <p className="font-semibold">{HOTEL_HOURS}</p>
                   </div>
                 </div>
               </div>
@@ -86,7 +94,7 @@ export default function Transportation() {
                 <ul className="space-y-2 text-muted-foreground">
                   <li>• 從台南市區出發約 15-20 分鐘車程</li>
                   <li>• 飯店備有免費停車場（VIP 車庫）</li>
-                  <li>• 鄰近國道 3 號新營交流道</li>
+                  <li>• 鄰近{HOTEL_HIGHWAY}</li>
                   <li>• 建議使用 Google Maps 導航</li>
                 </ul>
               </CardContent>
@@ -99,7 +107,7 @@ export default function Transportation() {
                   <span className="text-2xl">🚌</span> 大眾運輸
                 </h3>
                 <ul className="space-y-2 text-muted-foreground">
-                  <li>• 台鐵新營站：步行約 10-15 分鐘</li>
+                  <li>• 台鐵新營站：{HOTEL_STATION_ACCESS}</li>
                   <li>• 公車站牌：新營轉運站附近</li>
                   <li>• 建議路線：台南市公車 1、2、3 號線</li>
                   <li>• 可致電飯店預約接送服務</li>
@@ -233,7 +241,7 @@ export default function Transportation() {
             </p>
             <ul className="space-y-2 text-muted-foreground">
               <li>• 搜尋「歐堡商務汽車旅館」</li>
-              <li>• 搜尋「台南市新營區長榮路一段41號」</li>
+              <li>• 搜尋「{HOTEL_FULL_ADDRESS}」</li>
               <li>
                 • 點擊以下連結：
                 <a

@@ -22,7 +22,7 @@ const redirectToLoginIfUnauthorized = (error: unknown) => {
 
   // Only redirect to login when accessing admin pages
   if (window.location.pathname.startsWith('/admin')) {
-    window.location.href = getLoginUrl();
+    window.location.href = "/login";
   }
 };
 

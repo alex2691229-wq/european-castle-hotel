@@ -2,50 +2,65 @@ import React from 'react';
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useState } from "react";
+import { Menu, X } from "lucide-react";
+import { HOTEL_NAME } from "@/lib/hotel-contact";
+
+const NAV_LINKS = [
+  { href: "/rooms", label: "房型介紹" },
+  { href: "/facilities", label: "設施服務" },
+  { href: "/transportation", label: "交通資訊" },
+  { href: "/news", label: "最新消息" },
+];
 
 export default function Navbar() {
-  const { user, isAuthenticated, loading, logout } = useAuth();
+  const { user, isAuthenticated, loading, error, logout } = useAuth();
   const [, setLocation] = useLocation();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const authPending = loading && !error;
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
       await logout();
       setLocation("/");
-    } catch (error) {
-      console.error("登出失敗:", error);
+    } catch (logoutError) {
+      console.error("登出失敗:", logoutError);
     } finally {
       setIsLoggingOut(false);
+      setMobileOpen(false);
     }
   };
 
+  const closeMobile = () => setMobileOpen(false);
+
   return (
-    <nav className="fixed top-0 w-full z-50 bg-black/95 border-b border-[#d4af37]/50 h-20 flex items-center">
-      <div className="container mx-auto px-4 flex justify-between items-center w-full">
-        
-        {/* 左侧 Logo */}
-        <Link href="/" className="flex items-center gap-3 cursor-pointer shrink-0">
+    <nav className="fixed top-0 left-0 w-full z-50 bg-black/95 border-b border-[#d4af37]/50 flex flex-col">
+      <div className="container mx-auto px-4 h-20 flex justify-between items-center w-full gap-3">
+        <Link href="/" className="flex items-center gap-3 cursor-pointer shrink-0" onClick={closeMobile}>
           <div className="w-10 h-10 border-2 border-[#d4af37] flex items-center justify-center rounded-sm">
             <span className="text-[#d4af37] font-bold text-lg">E</span>
           </div>
           <span className="text-xs md:text-sm font-bold text-white hidden sm:inline">
-            <div>歐堡商務決車旅館</div>
+            <div>{HOTEL_NAME}</div>
             <div className="text-[#d4af37] text-xs">EUROPEAN CASTLE HOTEL</div>
           </span>
         </Link>
 
-        {/* 中間選單 */}
-        <div className="flex gap-4 md:gap-8 items-center overflow-x-auto no-scrollbar">
-          <Link href="/rooms" className="text-white hover:text-[#d4af37] cursor-pointer whitespace-nowrap text-sm transition-colors">房型介紹</Link>
-          <Link href="/facilities" className="text-white hover:text-[#d4af37] cursor-pointer whitespace-nowrap text-sm transition-colors">設施服務</Link>
-          <Link href="/transportation" className="text-white hover:text-[#d4af37] cursor-pointer whitespace-nowrap text-sm transition-colors">交通資訊</Link>
-          <Link href="/news" className="text-white hover:text-[#d4af37] cursor-pointer whitespace-nowrap text-sm transition-colors">最新消息</Link>
+        <div className="hidden md:flex gap-6 items-center">
+          {NAV_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="text-white hover:text-[#d4af37] cursor-pointer whitespace-nowrap text-sm transition-colors"
+            >
+              {item.label}
+            </Link>
+          ))}
         </div>
 
-        {/* 右侧按鈕 */}
-        <div className="flex gap-2 md:gap-4 items-center shrink-0">
-          {loading ? (
+        <div className="hidden md:flex gap-2 lg:gap-4 items-center shrink-0">
+          {authPending ? (
             <span className="text-gray-400 text-xs md:text-sm">載入中...</span>
           ) : isAuthenticated && user ? (
             <>
@@ -74,7 +89,58 @@ export default function Navbar() {
             立即訂房
           </Link>
         </div>
+
+        <button
+          type="button"
+          className="md:hidden inline-flex items-center justify-center text-white p-2 rounded-md border border-[#d4af37]/50"
+          aria-label={mobileOpen ? "關閉選單" : "開啟選單"}
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen((open) => !open)}
+        >
+          {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
       </div>
+
+      {mobileOpen && (
+        <div className="md:hidden border-t border-[#d4af37]/30 bg-black px-4 py-4 flex flex-col gap-1 w-full">
+          {NAV_LINKS.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={closeMobile}
+              className="block w-full text-white hover:text-[#d4af37] py-3 text-base border-b border-white/10"
+            >
+              {item.label}
+            </Link>
+          ))}
+          <Link href="/booking-tracking" onClick={closeMobile} className="block w-full text-[#d4af37] py-3">
+            查詢訂單
+          </Link>
+          <Link href="/booking" onClick={closeMobile} className="block w-full bg-[#d4af37] text-black text-center font-bold py-3 rounded-md">
+            立即訂房
+          </Link>
+          {authPending ? (
+            <p className="text-gray-400 text-sm py-2">載入中...</p>
+          ) : isAuthenticated && user ? (
+            <div className="space-y-2 pt-2">
+              <Link href="/admin" onClick={closeMobile} className="block text-[#d4af37] py-2">
+                進入後台
+              </Link>
+              <button
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                className="text-gray-300 hover:text-[#d4af37] text-sm"
+              >
+                {isLoggingOut ? "登出中..." : "登出"}
+              </button>
+            </div>
+          ) : (
+            <Link href="/login" onClick={closeMobile} className="block text-gray-300 py-2">
+              管理員登入
+            </Link>
+          )}
+        </div>
+      )}
     </nav>
   );
 }

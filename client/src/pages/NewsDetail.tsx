@@ -6,14 +6,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { Calendar, Tag, ArrowLeft } from "lucide-react";
+import QueryErrorState from "@/components/QueryErrorState";
 
 export default function NewsDetail() {
   const [, navigate] = useLocation();
   const { id } = useParams<{ id: string }>();
-  const { data: newsItem, isLoading } = trpc.news.getById.useQuery(
+  const { data: newsItem, isLoading, isError, refetch } = trpc.news.getById.useQuery(
     { id: parseInt(id || "0") },
     { enabled: !!id }
   );
+
+  if (isError) {
+    return <QueryErrorState title="文章暫時無法載入" onRetry={() => refetch()} />;
+  }
 
   if (isLoading) {
     return (

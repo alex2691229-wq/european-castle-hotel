@@ -5,6 +5,7 @@ import { getDB, getAllRoomTypes, seedFacilitiesIfEmpty, seedNewsIfEmpty, seedRoo
 import { appRouter } from './routers.js';
 import { createContext } from './_core/context.js';
 import { seedAdminAccount } from './seed-admin.js';
+import uploadHandler from './upload.js';
 
 const BLOCKED_API_PATHS = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
 
@@ -60,6 +61,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    if (req.url?.includes('/api/upload')) {
+      return uploadHandler(req, res);
+    }
+
     if (req.url?.includes('/api/health/db')) {
       try {
         await getDB();

@@ -2,12 +2,6 @@
 @import "tailwindcss";
 
 @layer base {
-  a, button {
-    display: inline-block !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-  }
-
   /* 豪華字體設定 */
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Playfair Display', serif;

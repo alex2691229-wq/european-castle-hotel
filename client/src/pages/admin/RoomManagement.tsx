@@ -93,6 +93,7 @@ function RoomManagement() {
 
           let response = await fetch('/api/upload', {
             method: 'POST',
+            credentials: 'include',
             body: formData,
           });
 
@@ -107,6 +108,7 @@ function RoomManagement() {
 
             response = await fetch('/api/upload', {
               method: 'POST',
+              credentials: 'include',
               headers: {
                 'Content-Type': 'application/json',
               },

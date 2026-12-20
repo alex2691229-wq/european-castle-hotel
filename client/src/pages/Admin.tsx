@@ -1,7 +1,5 @@
 import React from "react";
 import { useState } from "react";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { useLocation } from "wouter";
 import DashboardLayout from "@/components/DashboardLayout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import RoomManagement from "@/pages/admin/RoomManagement";
@@ -16,13 +14,13 @@ import UnifiedRoomManagement from "@/pages/admin/UnifiedRoomManagement";
 import RoomComparisonView from "@/pages/admin/RoomComparisonView";
 import AccountManagement from "@/pages/admin/AccountManagement";
 import Dashboard from "@/pages/admin/Dashboard";
+import AdminGuard from "@/components/AdminGuard";
 
 export default function Admin() {
-  // 權限驗證已移除 - 所有人都可以訪問後台
-  const user = { name: '管理員' }; // 模擬用戶
   const [activeCategory, setActiveCategory] = useState("dashboard");
 
   return (
+    <AdminGuard>
     <DashboardLayout>
       <div className="space-y-6">
         <div>
@@ -172,5 +170,6 @@ export default function Admin() {
         </Tabs>
       </div>
     </DashboardLayout>
+    </AdminGuard>
   );
 }

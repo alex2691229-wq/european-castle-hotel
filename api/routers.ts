@@ -1,18 +1,49 @@
-import { router, publicProcedure, protectedProcedure } from './_core/trpc.js';
+import { router, publicProcedure, adminProcedure as sharedAdminProcedure } from './_core/trpc.js';
 import { z } from 'zod';
 import * as db from './db.js';
 import { TRPCError } from '@trpc/server';
 import bcrypt from 'bcryptjs';
 import { sign } from './_core/jwt.js';
 import { COOKIE_NAME } from './_shared/const.js';
+import {
+  clearLoginFailures,
+  getClientIp,
+  isLoginRateLimited,
+  loginRateLimitKey,
+  recordLoginFailure,
+} from './_core/rate-limit.js';
+import { nanoid } from 'nanoid';
+import { v2 as cloudinary } from 'cloudinary';
 
-// Admin-only procedure
-const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
-  if (ctx.user.role !== 'admin') {
-    throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
-  }
-  return next({ ctx });
+const adminProcedure = sharedAdminProcedure;
+
+const bookingCreateSchema = z.object({
+  roomTypeId: z.coerce.number().int().positive(),
+  guestName: z.string().trim().min(1).max(100),
+  guestEmail: z.union([z.string().trim().email(), z.literal('')]).optional(),
+  guestPhone: z.string().trim().min(8).max(30),
+  checkInDate: z.string().min(1),
+  checkOutDate: z.string().min(1),
+  numberOfGuests: z.coerce.number().int().min(1).max(20).optional(),
+  totalPrice: z.union([z.string(), z.number()]).optional(),
+  specialRequests: z.string().max(2000).optional(),
 });
+
+const bookingIdSchema = z.object({
+  id: z.coerce.number().int().positive().optional(),
+  bookingId: z.coerce.number().int().positive().optional(),
+  lastFiveDigits: z.string().optional(),
+  transferId: z.union([z.string(), z.number()]).optional(),
+}).refine(value => Boolean(value.id || value.bookingId), {
+  message: '缺少訂單編號',
+});
+
+function resolveBookingId(input: { id?: number; bookingId?: number }): number {
+  return (input.id ?? input.bookingId) as number;
+}
+
+const GUEST_CONTACT_MESSAGE =
+  '線上系統目前無法完成此操作。請透過官方 LINE @526vqbky（https://lin.ee/70Cez8f）或電話 06-635-9577 與櫃檯聯繫。';
 
 function getSessionCookieOptions(req: any) {
   const isSecure = req.headers['x-forwarded-proto'] === 'https' || req.secure;
@@ -74,35 +105,39 @@ export const appRouter = router({
         password: z.string(),
       }))
       .mutation(async ({ input, ctx }) => {
+        const rateKey = loginRateLimitKey(getClientIp(ctx.req), input.username);
+        if (isLoginRateLimited(rateKey)) {
+          throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: '登入嘗試次數過多，請稍後再試' });
+        }
+
         try {
-          console.log('[Auth] Checking login for user:', input.username);
+          console.log('[Auth] Checking login attempt');
           
           const user = await db.getUserByUsername(input.username);
-          console.log('[Auth] User found in DB:', !!user);
           
           if (!user) {
-            console.log('[Auth] User not found:', input.username);
+            recordLoginFailure(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
           if (user.role !== 'admin') {
-            console.log('[Auth] User is not admin, role:', user.role);
+            recordLoginFailure(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
           if (!user.passwordHash) {
-            console.log('[Auth] User has no password hash');
+            recordLoginFailure(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
-          console.log('[Auth] Comparing password for user:', input.username);
           const passwordMatch = await bcrypt.compare(input.password, user.passwordHash);
-          console.log('[Auth] Password match result:', passwordMatch);
           
           if (!passwordMatch) {
-            console.log('[Auth] Password mismatch for user:', input.username);
+            recordLoginFailure(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
+
+          clearLoginFailures(rateKey);
           
           const token = sign({
             id: user.id,
@@ -117,7 +152,7 @@ export const appRouter = router({
           const cookieString = `${COOKIE_NAME}=${token}; Path=/; HttpOnly; ${isSecure ? 'Secure; ' : ''}SameSite=Strict; Max-Age=604800`;
           ctx.res.setHeader('Set-Cookie', cookieString);
           
-          console.log('[Auth] Login successful for user:', input.username);
+          console.log('[Auth] Login successful');
           return {
             success: true,
             user: {
@@ -387,92 +422,95 @@ export const appRouter = router({
       }),
 
     create: publicProcedure
-      .input(z.any())
+      .input(bookingCreateSchema)
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Creating booking:', input);
-        
+        console.log('[Bookings] Creating booking request', {
+          roomTypeId: input.roomTypeId,
+          hasEmail: Boolean(input.guestEmail),
+        });
+
+        const checkInDate = new Date(input.checkInDate);
+        const checkOutDate = new Date(input.checkOutDate);
+
+        if (isNaN(checkInDate.getTime()) || isNaN(checkOutDate.getTime())) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '入住或退房日期格式不正確' });
+        }
+
+        if (checkOutDate <= checkInDate) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '退房日期必須晚於入住日期' });
+        }
+
         try {
-          const checkInDate = new Date(input?.checkInDate);
-          const checkOutDate = new Date(input?.checkOutDate);
-          
-          if (isNaN(checkInDate.getTime()) || isNaN(checkOutDate.getTime())) {
-            throw new Error('Invalid date format');
-          }
-          
           const bookingId = await db.createBooking({
-            roomTypeId: parseInt(input?.roomTypeId) || 1,
-            guestName: input?.guestName || 'Guest',
-            guestEmail: input?.guestEmail || undefined,
-            guestPhone: input?.guestPhone || '',
+            roomTypeId: input.roomTypeId,
+            guestName: input.guestName,
+            guestEmail: input.guestEmail || undefined,
+            guestPhone: input.guestPhone,
             checkInDate: checkInDate,
             checkOutDate: checkOutDate,
-            numberOfGuests: parseInt(input?.numberOfGuests) || 2,
-            totalPrice: String(parseFloat(input?.totalPrice) || 0),
-            specialRequests: input?.specialRequests || undefined,
+            numberOfGuests: input.numberOfGuests || 2,
+            totalPrice: String(input.totalPrice ?? 0),
+            specialRequests: input.specialRequests || undefined,
             status: 'pending',
           });
-          
-          console.log('[Bookings] Booking created successfully with ID:', bookingId);
-          
+
+          console.log('[Bookings] Booking request stored with ID:', bookingId);
+
           return {
             id: bookingId,
             status: 'pending',
-            guestName: input?.guestName || 'Guest',
-            roomTypeId: parseInt(input?.roomTypeId) || 1,
-            checkInDate: input?.checkInDate,
-            checkOutDate: input?.checkOutDate,
-            totalPrice: input?.totalPrice || '0',
+            roomTypeId: input.roomTypeId,
+            checkInDate: input.checkInDate,
+            checkOutDate: input.checkOutDate,
+            totalPrice: String(input.totalPrice ?? 0),
             createdAt: new Date(),
+            confirmed: false,
+            paid: false,
+            message: '已收到訂房需求，但尚未完成確認或付款。請透過官方 LINE 或電話與櫃檯確認。',
           };
         } catch (error) {
-          console.error('[Bookings] Error creating booking:', error);
-          const bookingId = 'BOOKING-' + Date.now();
-          console.log('[Bookings] Database unavailable, using mock ID:', bookingId);
-          return {
-            id: bookingId,
-            status: 'pending',
-            guestName: input?.guestName || 'Guest',
-            roomTypeId: parseInt(input?.roomTypeId) || 1,
-            checkInDate: input?.checkInDate,
-            checkOutDate: input?.checkOutDate,
-            totalPrice: input?.totalPrice || '0',
-            createdAt: new Date(),
-          };
+          console.error('[Bookings] Error creating booking:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: '訂房資料寫入失敗，訂單尚未成立。請稍後再試，或透過官方 LINE / 電話與櫃檯聯繫。',
+          });
         }
       }),
 
-    getById: publicProcedure
-      .input(z.any())
+    getById: adminProcedure
+      .input(z.object({ id: z.coerce.number().int().positive() }))
       .query(async ({ input }) => {
-        console.log('[Bookings] Getting booking by ID:', input?.id);
+        console.log('[Bookings] Admin fetching booking by ID:', input.id);
         try {
-          const booking = await db.getBookingById(input?.id);
-          return booking || { success: false };
+          const booking = await db.getBookingById(input.id);
+          if (!booking) {
+            throw new TRPCError({ code: 'NOT_FOUND', message: '找不到此訂單' });
+          }
+          return booking;
         } catch (error) {
-          console.error('[Bookings] Error getting booking:', error);
-          return { success: false };
+          if (error instanceof TRPCError) throw error;
+          console.error('[Bookings] Error getting booking:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '查詢訂單失敗' });
         }
       }),
 
-    getByPhone: publicProcedure
-      .input(z.any())
+    getByPhone: adminProcedure
+      .input(z.object({ phone: z.string().trim().min(8).max(30) }))
       .query(async ({ input }) => {
-        console.log('[Bookings] Getting bookings by phone:', input?.phone);
+        console.log('[Bookings] Admin fetching bookings by phone');
         try {
-          const bookings = await db.getBookingsByPhone(input?.phone);
+          const bookings = await db.getBookingsByPhone(input.phone);
           return bookings || [];
         } catch (error) {
-          console.error('[Bookings] Error getting bookings by phone:', error);
-          return [];
+          console.error('[Bookings] Error getting bookings by phone:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '查詢訂單失敗' });
         }
       }),
 
     confirmBooking: publicProcedure
       .input(z.any())
-      .mutation(async ({ input }) => {
-        console.log('[Bookings] Confirming booking:', input);
-        // 強制成功
-        return { success: true, bookingId: input?.id || 'BOOKING-' + Date.now() };
+      .mutation(async () => {
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: GUEST_CONTACT_MESSAGE });
       }),
 
     deleteBooking: adminProcedure
@@ -517,16 +555,17 @@ export const appRouter = router({
         }
       }),
 
-    cancel: publicProcedure
-      .input(z.any())
+    cancel: adminProcedure
+      .input(bookingIdSchema)
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Cancelling booking:', input?.id);
+        const bookingId = resolveBookingId(input);
+        console.log('[Bookings] Admin cancelling booking:', bookingId);
         try {
-          await db.updateBooking(input?.id, { status: 'cancelled' });
+          await db.updateBooking(bookingId, { status: 'cancelled' });
           console.log('[Bookings] Booking cancelled successfully');
-          return { success: true, id: input?.id };
+          return { success: true, id: bookingId };
         } catch (error) {
-          console.error('[Bookings] Error cancelling booking:', error);
+          console.error('[Bookings] Error cancelling booking:', error instanceof Error ? error.message : 'unknown error');
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '取消預訂失敗' });
         }
       }),
@@ -534,19 +573,20 @@ export const appRouter = router({
     selectPaymentMethod: publicProcedure
       .input(z.any())
       .mutation(async () => {
-        return { success: true };
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: GUEST_CONTACT_MESSAGE });
       }),
 
-    confirmBankTransfer: publicProcedure
-      .input(z.any())
+    confirmBankTransfer: adminProcedure
+      .input(bookingIdSchema)
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Confirming bank transfer:', input?.transferId);
+        const bookingId = resolveBookingId(input);
+        console.log('[Bookings] Admin confirming bank transfer for booking:', bookingId);
         try {
-          await db.updateBooking(input?.bookingId, { status: 'paid' });
+          await db.updateBooking(bookingId, { status: 'paid' });
           console.log('[Bookings] Bank transfer confirmed');
           return { success: true };
         } catch (error) {
-          console.error('[Bookings] Error confirming transfer:', error);
+          console.error('[Bookings] Error confirming transfer:', error instanceof Error ? error.message : 'unknown error');
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '確認轉賬失敗' });
         }
       }),
@@ -554,7 +594,7 @@ export const appRouter = router({
     sendEmail: publicProcedure
       .input(z.any())
       .mutation(async () => {
-        return { success: true };
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '系統目前無法寄送確認信。請透過官方 LINE 或電話與櫃檯聯繫。' });
       }),
 
     reconciliationReport: adminProcedure
@@ -566,9 +606,17 @@ export const appRouter = router({
 
   roomAvailability: router({
     checkAvailability: publicProcedure
-      .input(z.any())
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive().optional(),
+        checkInDate: z.string().optional(),
+        checkOutDate: z.string().optional(),
+      }).optional())
       .query(async () => {
-        return { available: true };
+        return {
+          available: false,
+          guaranteed: false,
+          message: '線上系統目前無法即時確認空房，請透過官方 LINE 或電話向櫃檯確認房況。',
+        };
       }),
 
     getUnavailableDates: publicProcedure
@@ -604,9 +652,15 @@ export const appRouter = router({
 
   chat: router({
     ask: publicProcedure
-      .input(z.any())
+      .input(z.object({
+        message: z.string().optional(),
+        history: z.any().optional(),
+      }).optional())
       .mutation(async () => {
-        return { response: '感謝您的提問' };
+        return {
+          response: '目前線上客服尚未串接即時回覆。請透過官方 LINE @526vqbky（https://lin.ee/70Cez8f）或電話 06-635-9577 與櫃檯聯繫，我們會盡快協助您確認房況與訂房。',
+          reply: '目前線上客服尚未串接即時回覆。請透過官方 LINE @526vqbky（https://lin.ee/70Cez8f）或電話 06-635-9577 與櫃檯聯繫，我們會盡快協助您確認房況與訂房。',
+        };
       }),
   }),
 
@@ -614,37 +668,72 @@ export const appRouter = router({
     chat: publicProcedure
       .input(z.any())
       .mutation(async () => {
-        return { response: '感謝您的提問' };
+        return {
+          response: '目前線上客服尚未串接即時回覆。請透過官方 LINE @526vqbky（https://lin.ee/70Cez8f）或電話 06-635-9577 與櫃檯聯繫。',
+          reply: '目前線上客服尚未串接即時回覆。請透過官方 LINE @526vqbky（https://lin.ee/70Cez8f）或電話 06-635-9577 與櫃檯聯繫。',
+        };
       }),
   }),
 
   contact: router({
     send: publicProcedure
-      .input(z.any())
+      .input(z.object({
+        name: z.string().optional(),
+        email: z.string().optional(),
+        phone: z.string().optional(),
+        subject: z.string().optional(),
+        message: z.string().optional(),
+      }).optional())
       .mutation(async () => {
-        return { success: true };
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: '線上留言目前無法送達櫃檯。請改用官方 LINE @526vqbky 或電話 06-635-9577 聯繫我們。',
+        });
       }),
   }),
 
   upload: router({
-    image: publicProcedure
+    image: adminProcedure
       .input(z.object({
         filename: z.string(),
         data: z.string(),
       }))
       .mutation(async ({ input }) => {
-        console.log('[Upload] Uploading image:', input.filename);
-        console.log('[Upload] Request body:', { filename: input.filename, dataLength: input.data.length });
-        
-        // 強制返回成功 - 不進行任何驗證或處理
-        const mockUrl = `https://placehold.co/600x400?text=${encodeURIComponent(input.filename)}`;
-        console.log('[Upload] Returning success with URL:', mockUrl);
-        
-        return {
-          success: true,
-          url: mockUrl,
-          filename: input.filename,
-        };
+        if (!input.data.startsWith('data:image/')) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '無效的圖片格式' });
+        }
+
+        const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+        const apiKey = process.env.CLOUDINARY_API_KEY;
+        const apiSecret = process.env.CLOUDINARY_API_SECRET;
+        if (!cloudName || !apiKey || !apiSecret) {
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '圖片上傳服務尚未設定完成' });
+        }
+
+        cloudinary.config({
+          cloud_name: cloudName,
+          api_key: apiKey,
+          api_secret: apiSecret,
+        });
+
+        try {
+          const uploadResult = await cloudinary.uploader.upload(input.data, {
+            folder: 'european-castle-hotel/rooms',
+            resource_type: 'image',
+            public_id: `img_${Date.now()}_${nanoid(10)}`,
+            overwrite: false,
+            unique_filename: true,
+          });
+
+          return {
+            success: true,
+            url: uploadResult.secure_url,
+            filename: input.filename,
+          };
+        } catch (error) {
+          console.error('[Upload] tRPC upload failed:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '圖片上傳失敗' });
+        }
       }),
   }),
 });

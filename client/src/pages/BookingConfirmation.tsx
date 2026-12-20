@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { CheckCircle2, Calendar, User, Phone, Mail, Home, Clock, DollarSign, AlertCircle } from "lucide-react";
+import GuestContactNotice from "@/components/GuestContactNotice";
 
 export default function BookingConfirmation() {
   const [, navigate] = useLocation();
@@ -68,11 +69,18 @@ export default function BookingConfirmation() {
               <CheckCircle2 className="w-14 h-14 text-green-600" />
             </div>
             <h2 className="text-4xl font-bold text-gray-900 mb-3">
-              訂房成功！
+              已收到訂房需求
             </h2>
             <p className="text-lg text-gray-600">
-              感謝您的預訂，我們已收到您的訂單，確認郵件已發送至您的郵箱
+              系統已記錄您的需求，但尚未完成訂房確認、付款或寄送確認信。請透過官方 LINE 或電話與櫃檯確認房況。
             </p>
+          </div>
+
+          <div className="mb-8">
+            <GuestContactNotice
+              title="請與櫃檯確認此筆訂房"
+              description="線上付款與確認信尚未完成。請加入官方 LINE 或來電，由櫃檯為您確認房況與後續付款方式。"
+            />
           </div>
 
           {/* Main Content Grid */}
@@ -180,12 +188,12 @@ export default function BookingConfirmation() {
                     <div className="p-3 bg-amber-200 rounded-lg">
                       <AlertCircle className="w-6 h-6 text-amber-700" />
                     </div>
-                    <h3 className="text-2xl font-bold text-amber-900">💳 銀行轉帳付款指示</h3>
+                    <h3 className="text-2xl font-bold text-amber-900">付款說明</h3>
                   </div>
 
                   <div className="space-y-4">
                     <p className="text-amber-900 font-semibold">
-                      請於確認後 3 天內進行銀行轉帳：
+                      線上付款流程尚未完成。請先與櫃檯確認訂房後，再依櫃檯指示付款。請勿僅依本頁資訊自行轉帳。
                     </p>
 
                     {/* 銀行信息網格 */}
@@ -275,19 +283,19 @@ export default function BookingConfirmation() {
                   <ol className="space-y-3">
                     <li className="flex gap-3">
                       <span className="flex items-center justify-center w-6 h-6 bg-blue-600 text-white rounded-full text-sm font-bold flex-shrink-0">1</span>
-                      <span className="text-sm text-gray-700">進行銀行轉帳</span>
+                      <span className="text-sm text-gray-700">透過 LINE 或電話聯繫櫃檯</span>
                     </li>
                     <li className="flex gap-3">
                       <span className="flex items-center justify-center w-6 h-6 bg-blue-600 text-white rounded-full text-sm font-bold flex-shrink-0">2</span>
-                      <span className="text-sm text-gray-700">填寫後五碼確認</span>
+                      <span className="text-sm text-gray-700">由櫃檯確認房況與訂房</span>
                     </li>
                     <li className="flex gap-3">
                       <span className="flex items-center justify-center w-6 h-6 bg-blue-600 text-white rounded-full text-sm font-bold flex-shrink-0">3</span>
-                      <span className="text-sm text-gray-700">收到確認郵件</span>
+                      <span className="text-sm text-gray-700">依櫃檯指示完成付款</span>
                     </li>
                     <li className="flex gap-3">
                       <span className="flex items-center justify-center w-6 h-6 bg-blue-600 text-white rounded-full text-sm font-bold flex-shrink-0">4</span>
-                      <span className="text-sm text-gray-700">入住享受服務</span>
+                      <span className="text-sm text-gray-700">確認後再安排入住</span>
                     </li>
                   </ol>
                 </CardContent>
@@ -336,9 +344,9 @@ export default function BookingConfirmation() {
             <Button
               size="lg"
               className="px-8 bg-red-500 hover:bg-red-600 text-white shadow-lg hover:shadow-xl transition"
-              onClick={() => navigate(`/cancel-booking?bookingId=${bookingData.bookingId}`)}
+              onClick={() => navigate("/cancel-booking")}
             >
-              ✕ 取消訂房
+              取消或變更訂房
             </Button>
           </div>
         </div>

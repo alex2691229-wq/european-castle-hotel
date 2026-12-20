@@ -268,7 +268,7 @@ export default function TermsOfService() {
                 </p>
                 <p>
                   <span className="font-semibold">地址：</span>{" "}
-                  台南市新營區長榮路一段41號
+                  730 台南市新營區長榮路一段 41 號
                 </p>
               </div>
             </CardContent>

@@ -17,6 +17,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { DateRangePicker } from "@/components/DateRangePicker";
+import GuestContactNotice from "@/components/GuestContactNotice";
 
 export default function Booking() {
   const [, navigate] = useLocation();
@@ -93,30 +94,13 @@ export default function Booking() {
     return total;
   };
   
-  // 獲取庫存狀態顯示
   const getAvailabilityBadge = () => {
-    if (!availability) return null;
-    
-    const available = availability.available;
-    if (available >= 3) {
-      return (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-          ✓ 有房（還有 {available} 間）
-        </span>
-      );
-    } else if (available > 0) {
-      return (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-          ⚠️ 僅剩 {available} 間
-        </span>
-      );
-    } else {
-      return (
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
-          ✖ 已滿房
-        </span>
-      );
-    }
+    if (!selectedRoomId || !checkInDate || !checkOutDate) return null;
+    return (
+      <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-900">
+        線上系統無法保證即時空房，請向櫃檯確認
+      </span>
+    );
   };
 
   // 計算住宿夜數
@@ -179,14 +163,6 @@ export default function Booking() {
         (checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)
       );
 
-      console.log('[Booking] Submitting booking with data:', {
-        roomTypeId: parseInt(selectedRoomId),
-        guestName,
-        guestPhone,
-        checkInDate: checkInStr,
-        checkOutDate: checkOutStr,
-      });
-
       const bookingResult = await createBookingMutation.mutateAsync({
         roomTypeId: parseInt(selectedRoomId),
         guestName,
@@ -199,11 +175,12 @@ export default function Booking() {
         specialRequests: specialRequests || undefined,
       });
 
-      console.log('[Booking] Booking result:', bookingResult);
+      if (!bookingResult?.id) {
+        throw new Error('訂房資料寫入失敗，訂單尚未成立');
+      }
 
-      // 儲存訂單數據到 sessionStorage
       const bookingConfirmationData = {
-        bookingId: bookingResult?.id || 'BOOKING-' + Date.now(),
+        bookingId: bookingResult.id,
         roomName: selectedRoom?.name,
         checkInDate: checkInStr,
         checkOutDate: checkOutStr,
@@ -217,8 +194,7 @@ export default function Booking() {
       };
       sessionStorage.setItem("bookingConfirmation", JSON.stringify(bookingConfirmationData));
       
-      console.log('[Booking] Navigating to confirmation page...');
-      toast.success('預訂成功！');
+      toast.success('已收到訂房需求，請再與櫃檯確認');
       
       setTimeout(() => {
         navigate("/booking/confirmation");
@@ -248,7 +224,13 @@ export default function Booking() {
 
       {/* Booking Form */}
       <section className="py-20">
-        <div className="container mx-auto max-w-5xl">
+        <div className="container mx-auto max-w-5xl px-4">
+          <div className="mb-8">
+            <GuestContactNotice
+              title="訂房前請先確認房況"
+              description="線上系統目前無法保證即時空房，也不會自動完成付款或寄出確認信。送出需求後，請透過官方 LINE 或電話與櫃檯確認。"
+            />
+          </div>
           <form onSubmit={handleSubmit}>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               {/* Left Column - Form */}
@@ -417,7 +399,7 @@ export default function Booking() {
                           </div>
                         </div>
 
-                        {availability && (
+                        {getAvailabilityBadge() && (
                           <div className="mb-6">
                             {getAvailabilityBadge()}
                           </div>

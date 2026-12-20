@@ -2,10 +2,17 @@ import React from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { MapPin, Car, Train, Navigation } from "lucide-react";
+import {
+  HOTEL_FULL_ADDRESS,
+  HOTEL_HIGHWAY,
+  HOTEL_PHONE,
+  HOTEL_PHONE_TEL,
+  HOTEL_STATION_ACCESS,
+} from "@/lib/hotel-contact";
 
 export default function Location() {
-  const hotelAddress = "台南市新營區長榮路一段41號";
-  const hotelPhone = "06-635-9577";
+  const hotelAddress = HOTEL_FULL_ADDRESS;
+  const hotelPhone = HOTEL_PHONE;
 
   const openGoogleMaps = () => {
     window.open(
@@ -72,10 +79,10 @@ export default function Location() {
                   <div>
                     <h3 className="text-2xl font-bold text-foreground mb-4">聯絡電話</h3>
                     <p className="text-3xl font-bold text-primary mb-2">{hotelPhone}</p>
-                    <p className="text-muted-foreground">24小時服務專線</p>
+                    <p className="text-muted-foreground">24 小時營業</p>
                   </div>
                   <Button 
-                    onClick={() => window.location.href = `tel:${hotelPhone}`}
+                    onClick={() => window.location.href = `tel:${HOTEL_PHONE_TEL}`}
                     variant="outline"
                     className="w-full border-primary text-primary hover:bg-primary/10"
                   >
@@ -117,7 +124,7 @@ export default function Location() {
                 </div>
                 <div className="space-y-4 text-muted-foreground">
                   <div>
-                    <h4 className="font-semibold text-foreground mb-2">國道1號</h4>
+                    <h4 className="font-semibold text-foreground mb-2">{HOTEL_HIGHWAY}</h4>
                     <p>下新營交流道，往新營市區方向行駛約5分鐘即可抵達</p>
                   </div>
                   <div>
@@ -148,11 +155,11 @@ export default function Location() {
                 <div className="space-y-4 text-muted-foreground">
                   <div>
                     <h4 className="font-semibold text-foreground mb-2">火車</h4>
-                    <p>搭乘火車至新營火車站，出站後步行約20分鐘或搭乘計程車約3分鐘即可抵達</p>
+                    <p>搭乘火車至新營火車站，{HOTEL_STATION_ACCESS}。</p>
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground mb-2">高鐵</h4>
-                    <p>搭乘高鐵至嘉義站，轉乘搞鐵接駁車至新營東仁長榮路口公車站，步行2分鐘</p>
+                    <p>搭乘高鐵至嘉義站，轉乘高鐵接駁車至新營東仁長榮路口公車站，步行2分鐘</p>
                   </div>
                   <div className="pt-4 border-t border-border">
                     <p className="text-sm">

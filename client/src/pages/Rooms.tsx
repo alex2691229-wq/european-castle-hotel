@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { Users, Maximize2 } from "lucide-react";
+import QueryErrorState from "@/components/QueryErrorState";
 
 // 安全解析 JSON 的輔助函數
 const safeJsonParse = (jsonString: string | null | undefined, defaultValue: any[] = []) => {
@@ -29,7 +30,11 @@ const safeJsonParse = (jsonString: string | null | undefined, defaultValue: any[
 };
 
 export default function Rooms() {
-  const { data: roomTypes, isLoading } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes, isLoading, isError, refetch } = trpc.roomTypes.list.useQuery();
+
+  if (isError) {
+    return <QueryErrorState title="房型資料暫時無法載入" onRetry={() => refetch()} />;
+  }
 
   if (isLoading) {
     return (
