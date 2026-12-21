@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { BedDouble } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import MerchantComplianceNotice from "@/components/MerchantComplianceNotice";
@@ -15,6 +16,36 @@ function addDays(dateStr: string, days: number) {
   const next = new Date(Date.UTC(y, m - 1, d + days));
   if (Number.isNaN(next.getTime())) return todayTaipei();
   return next.toISOString().slice(0, 10);
+}
+
+function nightCount(checkIn: string, checkOut: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn) || !/^\d{4}-\d{2}-\d{2}$/.test(checkOut)) return 0;
+  const [inYear, inMonth, inDay] = checkIn.split("-").map(Number);
+  const [outYear, outMonth, outDay] = checkOut.split("-").map(Number);
+  const start = Date.UTC(inYear, inMonth - 1, inDay);
+  const end = Date.UTC(outYear, outMonth - 1, outDay);
+  if (Number.isNaN(start) || Number.isNaN(end)) return 0;
+  return Math.max(0, Math.round((end - start) / 86_400_000));
+}
+
+function firstRoomImage(images: string | null | undefined): string | null {
+  if (!images || images.trim() === "") return null;
+  const trimmed = images.trim();
+  if (!trimmed.startsWith("[") && !trimmed.startsWith("{")) {
+    return trimmed.startsWith("http") || trimmed.startsWith("/") ? trimmed : null;
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed) && typeof parsed[0] === "string" && parsed[0]) return parsed[0];
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function formatPrice(value: string | number | null | undefined) {
+  const amount = Math.round(Number(value) || 0);
+  return `NT$ ${amount.toLocaleString("zh-TW")}`;
 }
 
 export default function Book() {
@@ -53,10 +84,18 @@ export default function Book() {
     }
   }, []);
 
+  useEffect(() => {
+    if (roomTypeId || !rooms?.length) return;
+    const firstAvailable = rooms.find(room => room.isAvailable !== false) ?? rooms[0];
+    if (firstAvailable) setRoomTypeId(String(firstAvailable.id));
+  }, [rooms, roomTypeId]);
+
   const selectedRoom = useMemo(
     () => rooms?.find(room => String(room.id) === roomTypeId),
     [rooms, roomTypeId],
   );
+  const computedNights = nightCount(checkInDate, checkOutDate);
+  const nights = quoteQuery.data?.nights ?? computedNights;
 
   const handlePay = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -93,7 +132,10 @@ export default function Book() {
     <div className="min-h-screen bg-[#0B162C] text-white">
       <div className="mx-auto max-w-5xl px-4 py-8">
         <p className="text-[#C8A464] tracking-[0.3em] text-xs mb-2">DIRECT BOOKING</p>
-        <h1 className="text-3xl md:text-4xl font-bold text-[#D4AF37] mb-2">{HOTEL_NAME} 線上訂房</h1>
+        <h1 className="text-3xl md:text-4xl font-bold text-[#D4AF37] mb-2 leading-tight">
+          <span className="block">{HOTEL_NAME}</span>
+          <span className="block">線上即時訂房</span>
+        </h1>
         <p className="text-slate-300 mb-6">選擇日期與房型後，使用 LINE Pay 完成付款即可保留線上配額。未付款訂單將於 15 分鐘後自動釋放。</p>
         {payMode?.mock && (
           <div className="mb-6 rounded-lg border border-amber-400/50 bg-amber-500/10 px-4 py-3 text-amber-100">
@@ -106,23 +148,56 @@ export default function Book() {
             <div className="grid gap-4 md:grid-cols-2">
               <label className="block text-sm">
                 入住日期
-                <input type="date" min={todayTaipei()} value={checkInDate} onChange={e => setCheckInDate(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2" />
+                <input type="date" min={todayTaipei()} value={checkInDate} onChange={e => setCheckInDate(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2 [color-scheme:dark]" />
               </label>
               <label className="block text-sm">
                 退房日期
-                <input type="date" min={addDays(checkInDate, 1)} value={checkOutDate} onChange={e => setCheckOutDate(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2" />
+                <input type="date" min={addDays(checkInDate, 1)} value={checkOutDate} onChange={e => setCheckOutDate(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2 [color-scheme:dark]" />
               </label>
             </div>
 
-            <label className="block text-sm">
-              房型
-              <select value={roomTypeId} onChange={e => setRoomTypeId(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2">
-                <option value="">請選擇房型</option>
-                {rooms?.map(room => (
-                  <option key={room.id} value={room.id}>{room.name}</option>
-                ))}
-              </select>
-            </label>
+            <fieldset className="block text-sm">
+              <legend className="mb-2">房型</legend>
+              <div className="grid gap-2">
+                {rooms?.map(room => {
+                  const selected = String(room.id) === roomTypeId;
+                  const thumbnail = firstRoomImage(room.images);
+                  return (
+                    <button
+                      key={room.id}
+                      type="button"
+                      onClick={() => setRoomTypeId(String(room.id))}
+                      aria-pressed={selected}
+                      className={`flex w-full items-stretch gap-3 rounded-xl border p-2 text-left transition ${
+                        selected
+                          ? "border-[#C8A464] bg-[#C8A464]/10 ring-1 ring-[#C8A464]"
+                          : "border-[#C8A464]/30 bg-[#0B162C] hover:border-[#C8A464]/70"
+                      }`}
+                    >
+                      <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg bg-[#0B162C] border border-[#C8A464]/30">
+                        {thumbnail ? (
+                          <img src={thumbnail} alt={room.name} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center gap-0.5 bg-[#0B162C] text-[#C8A464]">
+                            <BedDouble className="h-5 w-5" />
+                            <span className="text-[10px] leading-none tracking-wide">房型</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 py-0.5">
+                        <p className="truncate font-semibold text-[#D4AF37]">{room.name}</p>
+                        <p className="text-xs text-slate-300">可住 {room.capacity || 2} 人</p>
+                        <p className="mt-1 text-xs text-slate-200">
+                          平日 {formatPrice(room.price)}
+                          <span className="mx-1 text-slate-500">·</span>
+                          假日 {formatPrice(room.weekendPrice || room.price)}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
 
             <label className="block text-sm">
               間數
@@ -156,7 +231,7 @@ export default function Book() {
               </label>
               <label className="block text-sm">
                 預計到店時間
-                <input type="time" value={arrivalTime} onChange={e => setArrivalTime(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2" />
+                <input type="time" value={arrivalTime} onChange={e => setArrivalTime(e.target.value)} className="mt-1 w-full rounded-md bg-[#0B162C] border border-[#C8A464]/30 px-3 py-2 [color-scheme:dark]" />
               </label>
             </div>
 
@@ -171,7 +246,7 @@ export default function Book() {
             <div className="space-y-2 text-sm text-slate-200">
               <p>房型：{selectedRoom?.name || "尚未選擇"}</p>
               <p>日期：{checkInDate} → {checkOutDate}</p>
-              <p>晚數：{quoteQuery.data?.nights || 0} 晚</p>
+              <p>晚數：{nights} 晚</p>
               <p>間數：{quantity} 間</p>
               {quoteQuery.data?.nightly?.map(item => (
                 <p key={item.date}>{item.date}：NT$ {Math.round(item.rate).toLocaleString("zh-TW")}</p>
