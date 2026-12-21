@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   ensureCalls: 0,
 }));
 
-vi.mock("../api/db.js", () => ({
+vi.mock("../api/_lib/db.js", () => ({
   ensureDB: async () => {
     state.ensureCalls += 1;
     return {
@@ -73,7 +73,7 @@ describe("admin password rotation", () => {
   it("leaves an existing admin password unchanged unless reset is opted in", async () => {
     state.rows = [{ id: 1, username: "admin" }];
     process.env.ADMIN_PASSWORD = password;
-    const { seedAdminAccount } = await import("../api/seed-admin.ts");
+    const { seedAdminAccount } = await import("../api/_lib/seed-admin.ts");
 
     await seedAdminAccount();
 
@@ -86,7 +86,7 @@ describe("admin password rotation", () => {
     process.env.ADMIN_PASSWORD = password;
     process.env.ADMIN_PASSWORD_RESET = "true";
     const bcrypt = await import("bcryptjs");
-    const { seedAdminAccount } = await import("../api/seed-admin.ts");
+    const { seedAdminAccount } = await import("../api/_lib/seed-admin.ts");
 
     await seedAdminAccount();
 
@@ -100,14 +100,14 @@ describe("admin password rotation", () => {
   it("refuses to reset when ADMIN_PASSWORD is missing", async () => {
     state.rows = [{ id: 1, username: "admin" }];
     process.env.ADMIN_PASSWORD_RESET = "true";
-    const { seedAdminAccount } = await import("../api/seed-admin.ts");
+    const { seedAdminAccount } = await import("../api/_lib/seed-admin.ts");
 
     await expect(seedAdminAccount()).rejects.toThrow("ADMIN_PASSWORD environment variable is not set");
     expect(state.updated).toBeNull();
   });
 
   it("does not rotate or read the database from the HTTP handler", async () => {
-    const { default: handler } = await import("../api/seed-admin.ts");
+    const { default: handler } = await import("../api/_lib/seed-admin.ts");
     let captured: { code?: number; body?: unknown } = {};
     const res = {
       status(code: number) {

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { ensureDB } from './db.js';
-import { users } from '../drizzle/schema.js';
+import { users } from '../../drizzle/schema.js';
 import { eq } from 'drizzle-orm';
 
 function adminUsername(): string {

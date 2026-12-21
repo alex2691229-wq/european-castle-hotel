@@ -7,8 +7,10 @@ import net from "net";
 import multer from "multer";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
-import { appRouter } from "../routers";
-import { createContext } from "./context";
+import { appRouter } from "../../api/_lib/routers";
+import { createContext } from "../../api/_core/context";
+import { ensureQuotaHubSchema } from "../../api/_lib/hub/schema-ensure";
+import { seedAdminAccount } from "../../api/_lib/seed-admin";
 import { serveStatic } from "./vite";
 import { wsManager } from "../websocket";
 import { initializeSchedulers } from "../schedulers/reminder-scheduler";
@@ -51,6 +53,12 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
   app.use(blockSetupRoutes);
+  ensureQuotaHubSchema().catch(error => {
+    console.error("[Schema] Failed to ensure quota hub schema:", error instanceof Error ? error.message : "unknown error");
+  });
+  seedAdminAccount().catch(error => {
+    console.error("[Seed] Failed to seed admin account:", error instanceof Error ? error.message : "unknown error");
+  });
 
   // CORS 設定 - 允許所有訪問
   app.use((req, res, next) => {

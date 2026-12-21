@@ -1,9 +1,9 @@
 // @ts-nocheck
-import { router, adminProcedure } from './_core/trpc.js';
+import { router, adminProcedure } from '../_core/trpc.js';
 // @ts-nocheck
 import { z } from 'zod';
 import * as db from './db.js';
-import { sendEmail } from './_core/email.js';
+import { sendEmail } from '../_core/email.js';
 import { TRPCError } from '@trpc/server';
 /**
  * 訂單提醒和批量操作路由

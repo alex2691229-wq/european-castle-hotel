@@ -21,6 +21,7 @@ export default function Footer() {
             <p className="text-sm text-muted-foreground leading-relaxed">
               位於台南新營的精緻商務汽車旅館，提供舒適優雅的住宿環境，是您商務出差與休閒旅遊的最佳選擇。
             </p>
+            <p className="text-sm text-muted-foreground mt-2">統一編號：16879258</p>
           </div>
 
           {/* Quick Links */}
@@ -43,7 +44,7 @@ export default function Footer() {
                 </button>
               </li>
               <li>
-                <button onClick={() => window.location.href = '/booking'} className="text-sm text-muted-foreground hover:text-primary transition-colors text-left">
+                <button onClick={() => window.location.href = '/book'} className="text-sm text-muted-foreground hover:text-primary transition-colors text-left">
                   線上訂房
                 </button>
               </li>

@@ -75,10 +75,12 @@ export async function getDb() {
       password: url.password,
       database: url.pathname.slice(1), // 移除前導斜杠
       // SSL 配置：TiDB Cloud 要求 SSL 認證
-      ssl: {
-        minVersion: 'TLSv1.2',
-        rejectUnauthorized: true, // 必須啟用 SSL 認證
-      },
+      ssl: (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.searchParams.get('ssl') === 'false')
+        ? undefined
+        : {
+            minVersion: 'TLSv1.2',
+            rejectUnauthorized: true,
+          },
       // 連線超時配置
       connectTimeout: 10000, // 增加超時等待，避免冷啟動失敗
       enableKeepAlive: true,

@@ -2,7 +2,7 @@
 // Preconfigured storage helpers for Manus WebDev templates
 // Uses the Biz-provided storage proxy (Authorization: Bearer <token>)
 
-import { ENV } from './_core/env.js';
+import { ENV } from '../_core/env.js';
 
 type StorageConfig = { baseUrl: string; apiKey: string };
 

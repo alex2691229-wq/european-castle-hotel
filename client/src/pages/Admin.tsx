@@ -15,9 +15,17 @@ import RoomComparisonView from "@/pages/admin/RoomComparisonView";
 import AccountManagement from "@/pages/admin/AccountManagement";
 import Dashboard from "@/pages/admin/Dashboard";
 import AdminGuard from "@/components/AdminGuard";
+import NotificationLogs from "@/pages/admin/NotificationLogs";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Link } from "wouter";
 
 export default function Admin() {
   const [activeCategory, setActiveCategory] = useState("dashboard");
+  const loadDefaults = trpc.roomDefaults.loadOubaoDefaults.useMutation({
+    onSuccess: result => toast.success(result.message),
+    onError: error => toast.error(error.message),
+  });
 
   return (
     <AdminGuard>
@@ -28,11 +36,22 @@ export default function Admin() {
           <p className="text-muted-foreground mt-2">
             歡迎！管理您的旅館資訊
           </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/admin/availability" className="px-3 py-2 rounded bg-[#C8A464] text-black font-bold">配額日曆</Link>
+            <Link href="/admin/quick-close" className="px-3 py-2 rounded bg-red-600 text-white font-bold">櫃檯快速關房</Link>
+            <button
+              className="px-3 py-2 rounded border border-[#C8A464] text-[#C8A464]"
+              disabled={loadDefaults.isPending}
+              onClick={() => loadDefaults.mutate()}
+            >
+              載入歐堡預設 6 款主力房型
+            </button>
+          </div>
         </div>
 
         {/* 主分類選項卡 */}
         <Tabs value={activeCategory} onValueChange={setActiveCategory} className="w-full">
-          <TabsList className="grid w-full grid-cols-5 mb-6">
+          <TabsList className="grid w-full grid-cols-6 mb-6">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               📊 儀表板
             </TabsTrigger>
@@ -47,6 +66,9 @@ export default function Admin() {
             </TabsTrigger>
             <TabsTrigger value="settings" className="flex items-center gap-2">
               ⚙️ 系統設置
+            </TabsTrigger>
+            <TabsTrigger value="notifications" className="flex items-center gap-2">
+              櫃檯推播
             </TabsTrigger>
           </TabsList>
 
@@ -146,6 +168,12 @@ export default function Admin() {
                   </TabsContent>
                 </div>
               </Tabs>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="notifications" className="space-y-4">
+            <div className="bg-slate-900 rounded-lg shadow p-6">
+              <NotificationLogs />
             </div>
           </TabsContent>
 

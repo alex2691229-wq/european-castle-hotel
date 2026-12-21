@@ -95,7 +95,10 @@ export default function Privacy() {
             <ul className="list-none pl-0 text-muted-foreground space-y-2 mt-4">
               <li>電話：<a href="tel:06-635-9577" className="text-primary hover:underline">06-635-9577</a></li>
               <li>電子郵件：<a href="mailto:castle6359577@gmail.com" className="text-primary hover:underline">castle6359577@gmail.com</a></li>
+              <li>商家名稱：歐堡商務汽車旅館</li>
+              <li>統一編號：16879258</li>
               <li>地址：730 台南市新營區長榮路一段 41 號</li>
+              <li>官方 LINE：@526vqbky</li>
             </ul>
           </section>
         </div>

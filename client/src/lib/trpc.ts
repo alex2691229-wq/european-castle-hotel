@@ -1,5 +1,5 @@
 import { createTRPCReact } from "@trpc/react-query";
-import type { AppRouter } from '../../../api/routers';
+import type { AppRouter } from '../../../api/_lib/routers';
 
 // 安全的 API Base URL 配置
 export function getBaseUrl() {

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import * as db from '../db.js';
+import * as db from '../_lib/db.js';
 
 /**
  * Booking.com iCal 同步配置

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Express } from 'express';
-import { getDB } from '../db.js';
+import { getDB } from '../_lib/db.js';
 
 export async function registerInitRoutes(app: Express) {
   app.get('/api/health/db', async (_req, res) => {
