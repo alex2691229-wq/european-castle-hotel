@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { getCheckoutMode, isProductionRuntime } from './runtime.js';
 
 export type LinePayMode = 'sandbox' | 'production' | 'mock';
 
@@ -10,10 +11,8 @@ export type LinePayRequestResult = {
 };
 
 function envMode(): LinePayMode {
+  if (getCheckoutMode() !== 'line_pay') return 'mock';
   const configured = (process.env.LINE_PAY_ENV || '').trim().toLowerCase();
-  const channelId = process.env.LINE_PAY_CHANNEL_ID?.trim();
-  const channelSecret = process.env.LINE_PAY_CHANNEL_SECRET?.trim();
-  if (configured === 'mock' || !channelId || !channelSecret) return 'mock';
   if (configured === 'production') return 'production';
   return 'sandbox';
 }
@@ -23,7 +22,7 @@ export function getLinePayMode(): LinePayMode {
 }
 
 export function isLinePayMockMode(): boolean {
-  return getLinePayMode() === 'mock';
+  return getCheckoutMode() === 'mock';
 }
 
 function apiBase(mode: LinePayMode): string {
@@ -83,8 +82,12 @@ export async function requestLinePayPayment(input: {
 }): Promise<LinePayRequestResult> {
   const mode = getLinePayMode();
   if (mode === 'mock') {
+    if (isProductionRuntime()) {
+      throw new Error('正式環境禁止模擬付款');
+    }
     const transactionId = `MOCK${Date.now()}${Math.floor(Math.random() * 1000)}`;
-    const paymentUrl = `${input.mockCheckoutUrl}?orderId=${encodeURIComponent(input.orderId)}&transactionId=${encodeURIComponent(transactionId)}`;
+    const joiner = input.mockCheckoutUrl.includes('?') ? '&' : '?';
+    const paymentUrl = `${input.mockCheckoutUrl}${joiner}orderId=${encodeURIComponent(input.orderId)}&transactionId=${encodeURIComponent(transactionId)}`;
     return {
       mode,
       transactionId,
@@ -127,8 +130,19 @@ export async function requestLinePayPayment(input: {
   return { mode, transactionId, paymentUrl, raw: json };
 }
 
+function assertMockTransactionAllowed(transactionId: string) {
+  if (!transactionId.startsWith('MOCK')) return;
+  if (isProductionRuntime() || !isLinePayMockMode()) {
+    throw new Error('正式或 sandbox 模式不接受 MOCK 交易編號');
+  }
+}
+
 export async function confirmLinePayPayment(transactionId: string, amount: number) {
-  if (isLinePayMockMode() || transactionId.startsWith('MOCK')) {
+  assertMockTransactionAllowed(transactionId);
+  if (isLinePayMockMode()) {
+    if (isProductionRuntime()) {
+      throw new Error('正式環境禁止模擬付款確認');
+    }
     return { mock: true, transactionId, amount, returnCode: '0000' };
   }
   return linePayFetch(`/v3/payments/${encodeURIComponent(transactionId)}/confirm`, {
@@ -138,7 +152,11 @@ export async function confirmLinePayPayment(transactionId: string, amount: numbe
 }
 
 export async function refundLinePayPayment(transactionId: string, amount: number) {
-  if (isLinePayMockMode() || transactionId.startsWith('MOCK')) {
+  assertMockTransactionAllowed(transactionId);
+  if (isLinePayMockMode()) {
+    if (isProductionRuntime()) {
+      throw new Error('正式環境禁止模擬退款');
+    }
     return { mock: true, transactionId, refundAmount: amount, returnCode: '0000' };
   }
   return linePayFetch(`/v3/payments/${encodeURIComponent(transactionId)}/refund`, {

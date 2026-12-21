@@ -17,6 +17,11 @@ function pruneExpired(now: number) {
 }
 
 export function getClientIp(req: { headers?: Record<string, unknown>; socket?: { remoteAddress?: string } } | undefined): string {
+  const realIp = req?.headers?.['x-real-ip'];
+  const real = Array.isArray(realIp) ? realIp[0] : realIp;
+  if (typeof real === 'string' && real.trim()) {
+    return real.trim();
+  }
   const forwarded = req?.headers?.['x-forwarded-for'];
   const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
   if (typeof raw === 'string' && raw.trim()) {

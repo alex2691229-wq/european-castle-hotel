@@ -1,33 +1,32 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { v2 as cloudinary } from 'cloudinary';
+import { put } from '@vercel/blob';
+import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { nanoid } from 'nanoid';
 import { authenticateAdminRequest } from './_core/admin-auth.js';
+import { applySecurityHeaders } from './_lib/hub/security-headers.js';
+import {
+  ALLOWED_IMAGE_MIME,
+  MAX_IMAGE_BYTES,
+  decodeImageDataUrl,
+} from './_lib/hub/image-validate.js';
 
-function requireCloudinarySetting(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(`${name} environment variable is not set`);
-  }
-  return value;
+function blobToken(): string | null {
+  return process.env.BLOB_READ_WRITE_TOKEN?.trim() || null;
 }
 
-function configureCloudinary() {
-  const cloudName = requireCloudinarySetting('CLOUDINARY_CLOUD_NAME');
-  const apiKey = requireCloudinarySetting('CLOUDINARY_API_KEY');
-  const apiSecret = requireCloudinarySetting('CLOUDINARY_API_SECRET');
-  cloudinary.config({
-    cloud_name: cloudName,
-    api_key: apiKey,
-    api_secret: apiSecret,
+function missingTokenResponse(res: VercelResponse) {
+  return res.status(503).json({
+    error: 'Upload unavailable',
+    message: '尚未設定 BLOB_READ_WRITE_TOKEN，無法上傳照片。請在 Vercel 專案建立 Blob store。',
   });
-  return cloudName;
 }
 
-function uniquePublicId(): string {
-  return `img_${Date.now()}_${nanoid(10)}`;
+function isHandleUploadBody(body: unknown): body is HandleUploadBody {
+  return Boolean(body && typeof body === 'object' && 'type' in body && typeof (body as { type?: unknown }).type === 'string');
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  applySecurityHeaders(res);
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -36,75 +35,119 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
-  const auth = authenticateAdminRequest(req);
-  if (!auth.ok) {
-    return res.status(auth.status).json({
-      error: auth.status === 401 ? 'Unauthorized' : 'Forbidden',
-      message: auth.message,
-    });
-  }
-
   try {
     if (req.method === 'GET') {
-      configureCloudinary();
+      const auth = authenticateAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status).json({
+          error: auth.status === 401 ? 'Unauthorized' : 'Forbidden',
+          message: auth.message,
+        });
+      }
       return res.status(200).json({
         success: true,
         authenticated: true,
-        message: '已通過管理員驗證，可進行圖片上傳',
+        blobConfigured: Boolean(blobToken()),
+        message: blobToken()
+          ? '已通過管理員驗證，可進行圖片上傳'
+          : '已通過管理員驗證，但尚未設定 BLOB_READ_WRITE_TOKEN',
       });
     }
 
-    if (req.method === 'POST') {
-      const { imageData } = req.body ?? {};
+    if (req.method !== 'POST') {
+      return res.status(405).json({
+        error: 'Method not allowed',
+        message: '只支持 GET 和 POST 請求',
+      });
+    }
 
-      if (!imageData) {
-        return res.status(400).json({
-          error: 'Missing image data',
-          message: '缺少圖片數據'
+    if (isHandleUploadBody(req.body) && (req.body as { type?: string }).type === 'blob.upload-completed') {
+      if (!blobToken()) {
+        return missingTokenResponse(res);
+      }
+    } else {
+      const auth = authenticateAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status).json({
+          error: auth.status === 401 ? 'Unauthorized' : 'Forbidden',
+          message: auth.message,
         });
       }
-
-      if (typeof imageData !== 'string' || !imageData.startsWith('data:image/')) {
-        return res.status(400).json({
-          error: 'Invalid image format',
-          message: '無效的圖片格式，需要 base64 編碼的圖片'
-        });
-      }
-
-      configureCloudinary();
-
-      try {
-        const uploadResult = await cloudinary.uploader.upload(imageData, {
-          folder: 'european-castle-hotel/rooms',
-          resource_type: 'image',
-          public_id: uniquePublicId(),
-          overwrite: false,
-          unique_filename: true,
-        });
-
-        return res.status(200).json({
-          success: true,
-          imageUrl: uploadResult.secure_url,
-          publicId: uploadResult.public_id,
-          width: uploadResult.width,
-          height: uploadResult.height,
-          message: '圖片上傳成功'
-        });
-      } catch (uploadError) {
-        console.error('[Upload] Cloudinary error:', uploadError instanceof Error ? uploadError.message : 'unknown error');
-        throw uploadError;
+      if (!blobToken()) {
+        return missingTokenResponse(res);
       }
     }
 
-    return res.status(405).json({
-      error: 'Method not allowed',
-      message: '只支持 GET 和 POST 請求'
+    if (isHandleUploadBody(req.body)) {
+      const jsonResponse = await handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async () => {
+          const auth = authenticateAdminRequest(req);
+          if (!auth.ok) {
+            throw new Error(auth.message);
+          }
+          return {
+            allowedContentTypes: [...ALLOWED_IMAGE_MIME],
+            maximumSizeInBytes: MAX_IMAGE_BYTES,
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({ adminId: auth.user.id }),
+          };
+        },
+        onUploadCompleted: async () => {
+          // Client already receives the blob URL; persistence happens when the admin saves CMS fields.
+        },
+      });
+      return res.status(200).json(jsonResponse);
+    }
+
+    const auth = authenticateAdminRequest(req);
+    if (!auth.ok) {
+      return res.status(auth.status).json({
+        error: auth.status === 401 ? 'Unauthorized' : 'Forbidden',
+        message: auth.message,
+      });
+    }
+
+    const { imageData, filename } = req.body ?? {};
+    if (!imageData) {
+      return res.status(400).json({
+        error: 'Missing image data',
+        message: '缺少圖片數據',
+      });
+    }
+
+    let decoded;
+    try {
+      decoded = decodeImageDataUrl(String(imageData));
+    } catch (error) {
+      return res.status(400).json({
+        error: 'Invalid image format',
+        message: error instanceof Error ? error.message : '無效的圖片格式',
+      });
+    }
+
+    const extension = decoded.mime === 'image/png' ? 'png' : decoded.mime === 'image/webp' ? 'webp' : 'jpg';
+    const safeName = String(filename || 'upload').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) || 'upload';
+    const blob = await put(`oubao/${Date.now()}_${nanoid(8)}_${safeName}.${extension}`, decoded.buffer, {
+      access: 'public',
+      contentType: decoded.mime,
+      token: blobToken() || undefined,
+    });
+
+    return res.status(200).json({
+      success: true,
+      imageUrl: blob.url,
+      url: blob.url,
+      message: '圖片上傳成功',
     });
   } catch (error) {
     console.error('[Upload] Error:', error instanceof Error ? error.message : 'unknown error');
     return res.status(500).json({
       error: 'Upload failed',
-      message: '圖片上傳失敗',
+      message: error instanceof Error && error.message.includes('BLOB')
+        ? '圖片上傳失敗，請確認 Vercel Blob 設定'
+        : '圖片上傳失敗',
     });
   }
 }

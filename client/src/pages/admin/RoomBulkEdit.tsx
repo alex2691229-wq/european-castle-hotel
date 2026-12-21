@@ -20,7 +20,7 @@ interface RoomTypeEdit {
 }
 
 export default function RoomBulkEdit() {
-  const { data: roomTypes, isLoading } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes, isLoading } = trpc.roomTypes.listAdmin.useQuery();
   const utils = trpc.useUtils();
 
   // 狀態管理

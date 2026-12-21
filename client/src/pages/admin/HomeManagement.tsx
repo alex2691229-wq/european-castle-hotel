@@ -17,6 +17,10 @@ export default function HomeManagement() {
     deluxeRoom: "",
     facilities: "",
   });
+  const [heroTitle, setHeroTitle] = useState("歐堡商務汽車旅館");
+  const [heroSubtitle, setHeroSubtitle] = useState("台南新營・私人車庫／露天停車・線上即時訂房");
+  const [announcementBar, setAnnouncementBar] = useState("");
+  const [lineOfficialUrl, setLineOfficialUrl] = useState("https://lin.ee/70Cez8f");
 
   const [isUploading, setIsUploading] = useState(false);
   const [uploadingSection, setUploadingSection] = useState<string>("");
@@ -51,6 +55,10 @@ export default function HomeManagement() {
           deluxeRoom: homeConfig.deluxeRoomImage || "",
           facilities: homeConfig.facilitiesImage || "",
         });
+        setHeroTitle(homeConfig.heroTitle || "歐堡商務汽車旅館");
+        setHeroSubtitle(homeConfig.heroSubtitle || "台南新營・私人車庫／露天停車・線上即時訂房");
+        setAnnouncementBar(homeConfig.announcementBar || "");
+        setLineOfficialUrl(homeConfig.lineOfficialUrl || "https://lin.ee/70Cez8f");
       } catch (error) {
         console.error("Failed to parse home config:", error);
         setCarouselImages([]);
@@ -82,6 +90,10 @@ export default function HomeManagement() {
           vipGarageImage: featureImages.vipGarage,
           deluxeRoomImage: featureImages.deluxeRoom,
           facilitiesImage: featureImages.facilities,
+          heroTitle,
+          heroSubtitle,
+          announcementBar,
+          lineOfficialUrl,
         });
         toast.success("輪播照片已上傳並保存");
       } catch (error) {
@@ -118,6 +130,10 @@ export default function HomeManagement() {
           vipGarageImage: section === 'vipGarage' ? placeholderUrl : featureImages.vipGarage,
           deluxeRoomImage: section === 'deluxeRoom' ? placeholderUrl : featureImages.deluxeRoom,
           facilitiesImage: section === 'facilities' ? placeholderUrl : featureImages.facilities,
+          heroTitle,
+          heroSubtitle,
+          announcementBar,
+          lineOfficialUrl,
         });
         toast.success("圖片已上傳並保存");
       } catch (error) {
@@ -146,6 +162,10 @@ export default function HomeManagement() {
         vipGarageImage: featureImages.vipGarage,
         deluxeRoomImage: featureImages.deluxeRoom,
         facilitiesImage: featureImages.facilities,
+        heroTitle,
+        heroSubtitle,
+        announcementBar,
+        lineOfficialUrl,
       });
     } catch (error) {
       console.error('[HomeManagement] Error:', error);
@@ -300,6 +320,26 @@ export default function HomeManagement() {
             />
           </div>
         </div>
+      </Card>
+
+      <Card className="p-6 bg-card border-border space-y-4">
+        <h2 className="text-xl font-bold text-foreground">首頁文字與 LINE</h2>
+        <label className="block text-sm">
+          主標題
+          <input value={heroTitle} onChange={e => setHeroTitle(e.target.value)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+        </label>
+        <label className="block text-sm">
+          副標題
+          <input value={heroSubtitle} onChange={e => setHeroSubtitle(e.target.value)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+        </label>
+        <label className="block text-sm">
+          公告列
+          <input value={announcementBar} onChange={e => setAnnouncementBar(e.target.value)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" placeholder="例如：春節期間請提前預約" />
+        </label>
+        <label className="block text-sm">
+          LINE 官方連結
+          <input value={lineOfficialUrl} onChange={e => setLineOfficialUrl(e.target.value)} className="mt-1 w-full rounded border border-border bg-background px-3 py-2" />
+        </label>
       </Card>
 
       {/* 保存按鈕 */}

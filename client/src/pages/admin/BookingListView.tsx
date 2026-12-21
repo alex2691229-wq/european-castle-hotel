@@ -92,7 +92,7 @@ export default function BookingListView() {
   });
 
   // 獲取房型列表
-  const { data: roomTypes } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes } = trpc.roomTypes.listAdmin.useQuery();
 
   // 篩選和排序邏輯
   const filteredAndSortedBookings = useMemo(() => {

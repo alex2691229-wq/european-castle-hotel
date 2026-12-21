@@ -6,20 +6,24 @@ import bcrypt from 'bcryptjs';
 import { sign } from '../_core/jwt.js';
 import { COOKIE_NAME } from '../_shared/const.js';
 import {
-  clearLoginFailures,
   getClientIp,
-  isLoginRateLimited,
   loginRateLimitKey,
-  recordLoginFailure,
 } from '../_core/rate-limit.js';
+import {
+  assertBookingRateLimit,
+  clearLoginFailuresDb,
+  isLoginRateLimitedDb,
+  recordLoginFailureDb,
+} from './hub/rate-limit-db.js';
 import { nanoid } from 'nanoid';
-import { v2 as cloudinary } from 'cloudinary';
 import { ensureQuotaHubSchema } from './hub/schema-ensure.js';
-import { createDirectBooking, confirmDirectPayment, cancelCheckoutByOrder, refundPaidBooking, adminCancelBooking, getPublicConfirmation } from './hub/booking-service.js';
+import { createDirectBooking, confirmDirectPayment, cancelCheckoutByOrder, refundPaidBooking, adminCancelBooking, getPublicConfirmation, adminConfirmBooking, adminMarkPaid, adminDeleteBooking, adminUpdateBookingStatus } from './hub/booking-service.js';
 import { quoteStay, getAvailabilityMatrix, upsertAvailabilityCells, expireStalePendingBookings, QuotaError } from './hub/quota-engine.js';
 import { loadOubaoDefaultRoomTypes } from './hub/seed-defaults.js';
-import { getLinePayMode } from './hub/line-pay.js';
+import { getCheckoutMode } from './hub/runtime.js';
 import { formatQuotaNotice, listNotificationLogs, pushCounterNotification } from './hub/line-notify.js';
+import { dispatchBookingNotifications, getNotifyConfigStatus, sendTestEmail, sendTestLinePush } from './hub/booking-notify.js';
+import { parseAndValidateImageList } from './hub/image-validate.js';
 import { addDays, taipeiToday, taipeiTomorrow } from './hub/dates.js';
 import { getDB } from './db.js';
 import { roomTypes } from '../../drizzle/schema.js';
@@ -133,7 +137,7 @@ export const appRouter = router({
       }))
       .mutation(async ({ input, ctx }) => {
         const rateKey = loginRateLimitKey(getClientIp(ctx.req), input.username);
-        if (isLoginRateLimited(rateKey)) {
+        if (await isLoginRateLimitedDb(rateKey)) {
           throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: '登入嘗試次數過多，請稍後再試' });
         }
 
@@ -143,28 +147,28 @@ export const appRouter = router({
           const user = await db.getUserByUsername(input.username);
           
           if (!user) {
-            recordLoginFailure(rateKey);
+            await recordLoginFailureDb(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
           if (user.role !== 'admin') {
-            recordLoginFailure(rateKey);
+            await recordLoginFailureDb(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
           if (!user.passwordHash) {
-            recordLoginFailure(rateKey);
+            await recordLoginFailureDb(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
           
           const passwordMatch = await bcrypt.compare(input.password, user.passwordHash);
           
           if (!passwordMatch) {
-            recordLoginFailure(rateKey);
+            await recordLoginFailureDb(rateKey);
             throw new TRPCError({ code: 'UNAUTHORIZED', message: '用戶名或密碼錯誤' });
           }
 
-          clearLoginFailures(rateKey);
+          await clearLoginFailuresDb(rateKey);
           
           const token = sign({
             id: user.id,
@@ -190,12 +194,35 @@ export const appRouter = router({
             },
           };
         } catch (error) {
-          console.error('[Auth] Login error:', error);
           if (error instanceof TRPCError) {
             throw error;
           }
+          console.error('[Auth] Login error:', error instanceof Error ? error.message : 'unknown error');
           throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '登入失敗' });
         }
+      }),
+
+    changePassword: adminProcedure
+      .input(z.object({
+        currentPassword: z.string().min(1),
+        newPassword: z.string().min(10).max(128),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const userId = ctx.user?.id;
+        if (!userId) {
+          throw new TRPCError({ code: 'UNAUTHORIZED', message: '請先登入' });
+        }
+        const user = await db.getUserById(userId);
+        if (!user?.passwordHash) {
+          throw new TRPCError({ code: 'UNAUTHORIZED', message: '找不到管理員帳號' });
+        }
+        const matches = await bcrypt.compare(input.currentPassword, user.passwordHash);
+        if (!matches) {
+          throw new TRPCError({ code: 'UNAUTHORIZED', message: '目前密碼不正確' });
+        }
+        const passwordHash = await bcrypt.hash(input.newPassword, 12);
+        await db.updateUserPassword(userId, passwordHash);
+        return { success: true };
       }),
   }),
 
@@ -203,7 +230,19 @@ export const appRouter = router({
     list: publicProcedure
       .input(z.void().optional())
       .query(async () => {
-        return await db.getAllRoomTypes();
+        await readyHub();
+        const rooms = await db.getAllRoomTypes();
+        return rooms
+          .filter(room => room.isAvailable !== false && room.isActive !== false)
+          .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0) || a.id - b.id);
+      }),
+
+    listAdmin: adminProcedure
+      .input(z.void().optional())
+      .query(async () => {
+        await readyHub();
+        const rooms = await db.getAllRoomTypes();
+        return rooms.sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0) || a.id - b.id);
       }),
     
     getById: publicProcedure
@@ -222,38 +261,85 @@ export const appRouter = router({
       }),
 
     create: adminProcedure
-      .input(z.object({ name: z.string(), description: z.string().optional(), capacity: z.coerce.number().optional(), price: z.coerce.number().optional() }))
+      .input(z.object({
+        name: z.string(),
+        description: z.string().optional(),
+        capacity: z.coerce.number().optional(),
+        price: z.coerce.number().optional(),
+        weekendPrice: z.union([z.string(), z.number()]).optional(),
+        amenities: z.union([z.string(), z.array(z.string())]).optional(),
+        maxSalesQuantity: z.coerce.number().int().min(0).max(50).optional(),
+        images: z.union([z.string(), z.array(z.string())]).optional(),
+        isAvailable: z.boolean().optional(),
+        isActive: z.boolean().optional(),
+        displayOrder: z.coerce.number().int().optional(),
+      }))
       .mutation(async ({ input }) => {
         console.log('[RoomTypes] Creating:', input?.name);
         try {
+          await readyHub();
+          const images = input.images !== undefined ? parseAndValidateImageList(input.images) : JSON.stringify([]);
+          const amenities = Array.isArray(input.amenities) ? JSON.stringify(input.amenities) : (input.amenities || '');
           const id = await db.createRoomType({
             name: input?.name || 'Room',
             description: input?.description || '',
             capacity: input?.capacity || 2,
             price: String(input?.price || 0),
+            weekendPrice: input.weekendPrice !== undefined ? String(input.weekendPrice) : null,
+            amenities,
+            maxSalesQuantity: input.maxSalesQuantity ?? 10,
+            images,
+            isAvailable: input.isAvailable ?? true,
+            isActive: input.isActive ?? true,
+            displayOrder: input.displayOrder ?? 0,
           });
-          return { id, success: true };
+          const saved = await db.getRoomTypeById(Number(id));
+          return { id, success: true, room: saved };
         } catch (error) {
-          console.error('[RoomTypes] Create error:', error);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Create failed' });
+          console.error('[RoomTypes] Create error:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: error instanceof Error ? error.message : 'Create failed' });
         }
       }),
 
     update: adminProcedure
-      .input(z.object({ id: z.number(), name: z.string().optional(), description: z.string().optional(), capacity: z.coerce.number().optional(), price: z.coerce.number().optional() }))
+      .input(z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        description: z.string().optional(),
+        capacity: z.coerce.number().optional(),
+        price: z.union([z.string(), z.number()]).optional(),
+        weekendPrice: z.union([z.string(), z.number()]).optional(),
+        amenities: z.union([z.string(), z.array(z.string())]).optional(),
+        maxSalesQuantity: z.coerce.number().int().min(0).max(50).optional(),
+        images: z.union([z.string(), z.array(z.string())]).optional(),
+        isAvailable: z.boolean().optional(),
+        isActive: z.boolean().optional(),
+        displayOrder: z.coerce.number().int().optional(),
+      }))
       .mutation(async ({ input }) => {
         console.log('[RoomTypes] Updating:', input?.id);
         try {
-          await db.updateRoomType(input?.id, {
-            name: input?.name,
-            description: input?.description,
-            capacity: input?.capacity,
-            price: input?.price ? String(input.price) : undefined,
-          });
-          return { success: true };
+          await readyHub();
+          const patch: Record<string, unknown> = {};
+          if (input.name !== undefined) patch.name = input.name;
+          if (input.description !== undefined) patch.description = input.description;
+          if (input.capacity !== undefined) patch.capacity = input.capacity;
+          if (input.price !== undefined) patch.price = String(input.price);
+          if (input.weekendPrice !== undefined) patch.weekendPrice = String(input.weekendPrice);
+          if (input.amenities !== undefined) {
+            patch.amenities = Array.isArray(input.amenities) ? JSON.stringify(input.amenities) : input.amenities;
+          }
+          if (input.maxSalesQuantity !== undefined) patch.maxSalesQuantity = input.maxSalesQuantity;
+          if (input.images !== undefined) patch.images = parseAndValidateImageList(input.images);
+          if (input.isAvailable !== undefined) patch.isAvailable = input.isAvailable;
+          if (input.isActive !== undefined) patch.isActive = input.isActive;
+          if (input.displayOrder !== undefined) patch.displayOrder = input.displayOrder;
+          await db.updateRoomType(input.id, patch);
+          const saved = await db.getRoomTypeById(input.id);
+          return { success: true, room: saved };
         } catch (error) {
-          console.error('[RoomTypes] Update error:', error);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Update failed' });
+          console.error('[RoomTypes] Update error:', error instanceof Error ? error.message : 'unknown error');
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: error instanceof Error ? error.message : 'Update failed' });
         }
       }),
 
@@ -284,14 +370,11 @@ export const appRouter = router({
         id: z.number(),
       }))
       .query(async ({ input }) => {
-        console.log('[News] Fetching news by ID:', input.id);
-        return {
-          id: input.id,
-          title: '新聞標題',
-          content: '新聞內容',
-          type: 'announcement' as const,
-          publishDate: new Date(),
-        };
+        const item = await db.getNewsById(input.id);
+        if (!item) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: '找不到此則消息' });
+        }
+        return item;
       }),
 
     create: adminProcedure
@@ -419,6 +502,10 @@ export const appRouter = router({
             deluxeRoomImage: '',
             vipGarageImage: '',
             facilitiesImage: '',
+            heroTitle: '歐堡商務汽車旅館',
+            heroSubtitle: '台南新營・私人車庫／露天停車・線上即時訂房',
+            announcementBar: '',
+            lineOfficialUrl: 'https://lin.ee/70Cez8f',
           };
         } catch (error) {
           console.error('[HomeConfig] Error:', error);
@@ -427,9 +514,27 @@ export const appRouter = router({
       }),
 
     update: adminProcedure
-      .input(z.any())
-      .mutation(async () => {
-        return { success: true };
+      .input(z.object({
+        carouselImages: z.string().optional(),
+        vipGarageImage: z.string().optional(),
+        deluxeRoomImage: z.string().optional(),
+        facilitiesImage: z.string().optional(),
+        heroTitle: z.string().max(200).optional(),
+        heroSubtitle: z.string().max(500).optional(),
+        announcementBar: z.string().max(500).optional(),
+        lineOfficialUrl: z.string().max(500).optional(),
+      }))
+      .mutation(async ({ input }) => {
+        await readyHub();
+        if (input.carouselImages) {
+          parseAndValidateImageList(input.carouselImages);
+        }
+        for (const url of [input.vipGarageImage, input.deluxeRoomImage, input.facilitiesImage]) {
+          if (url) parseAndValidateImageList([url]);
+        }
+        await db.updateHomeConfig(input);
+        const saved = await db.getHomeConfig();
+        return { success: true, config: saved };
       }),
   }),
 
@@ -455,6 +560,19 @@ export const appRouter = router({
       .mutation(async ({ input, ctx }) => {
         try {
           await readyHub();
+          try {
+            await assertBookingRateLimit(getClientIp(ctx.req), input.guestPhone);
+          } catch (error) {
+            if (error instanceof Error && error.message === 'RATE_LIMITED') {
+              throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: '訂房次數過多，請稍後再試或改以 LINE 聯繫櫃檯' });
+            }
+            throw error;
+          }
+          const pendingSamePhone = await db.getBookingsByPhone(input.guestPhone);
+          const openHolds = pendingSamePhone.filter(item => item.status === 'pending_payment' || item.status === 'pending_confirmation' || item.status === 'pending');
+          if (openHolds.length >= 2) {
+            throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: '此電話已有待確認訂單，請先完成或取消後再訂' });
+          }
           return await createDirectBooking({
             roomTypeId: input.roomTypeId,
             guestName: input.guestName,
@@ -493,15 +611,21 @@ export const appRouter = router({
 
     paymentMode: publicProcedure
       .input(z.void().optional())
-      .query(() => ({
-        mode: getLinePayMode(),
-        mock: getLinePayMode() === 'mock',
-      })),
+      .query(() => {
+        const mode = getCheckoutMode();
+        return {
+          mode,
+          mock: mode === 'mock',
+          linePay: mode === 'line_pay',
+          lineConfirm: mode === 'line_confirm',
+        };
+      }),
 
     confirmLinePay: publicProcedure
       .input(z.object({
         orderId: z.string().optional(),
         transactionId: z.string().optional(),
+        checkoutToken: z.string().optional(),
       }))
       .mutation(async ({ input }) => {
         try {
@@ -513,11 +637,14 @@ export const appRouter = router({
       }),
 
     cancelCheckout: publicProcedure
-      .input(z.object({ orderId: z.string().min(1) }))
+      .input(z.object({
+        orderId: z.string().min(1),
+        checkoutToken: z.string().min(8),
+      }))
       .mutation(async ({ input }) => {
         try {
           await readyHub();
-          return await cancelCheckoutByOrder(input.orderId);
+          return await cancelCheckoutByOrder(input.orderId, input.checkoutToken);
         } catch (error) {
           hubError(error, '取消付款失敗');
         }
@@ -527,10 +654,11 @@ export const appRouter = router({
       .input(z.object({
         orderId: z.string().optional(),
         transactionId: z.string().optional(),
+        checkoutToken: z.string().optional(),
       }))
       .query(async ({ input }) => {
         await readyHub();
-        return await getPublicConfirmation(input.orderId, input.transactionId);
+        return await getPublicConfirmation(input.orderId, input.transactionId, input.checkoutToken);
       }),
 
     refund: adminProcedure
@@ -574,51 +702,47 @@ export const appRouter = router({
         }
       }),
 
-    confirmBooking: publicProcedure
-      .input(z.any())
-      .mutation(async () => {
-        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: GUEST_CONTACT_MESSAGE });
+    confirmBooking: adminProcedure
+      .input(bookingIdSchema)
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await adminConfirmBooking(resolveBookingId(input));
+        } catch (error) {
+          hubError(error, '確認訂房失敗');
+        }
       }),
 
     deleteBooking: adminProcedure
       .input(z.any())
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Deleting booking:', input?.id);
         try {
-          await db.deleteBooking(input?.id);
-          console.log('[Bookings] Booking deleted successfully');
-          return { success: true, id: input?.id };
+          await readyHub();
+          return await adminDeleteBooking(Number(input?.id));
         } catch (error) {
-          console.error('[Bookings] Error deleting booking:', error);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '刪除預訂失敗' });
+          hubError(error, '刪除預訂失敗');
         }
       }),
 
     markCheckedIn: adminProcedure
       .input(z.any())
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Marking checked in:', input?.id);
         try {
-          await db.updateBooking(input?.id, { status: 'completed' });
-          console.log('[Bookings] Booking marked as checked in');
-          return { success: true, id: input?.id };
+          await readyHub();
+          return await adminUpdateBookingStatus(Number(input?.id), 'completed');
         } catch (error) {
-          console.error('[Bookings] Error marking checked in:', error);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新預訂狀態失敗' });
+          hubError(error, '更新預訂狀態失敗');
         }
       }),
 
     updateStatus: adminProcedure
       .input(z.any())
       .mutation(async ({ input }) => {
-        console.log('[Bookings] Updating status:', input?.status);
         try {
-          await db.updateBooking(input?.id, { status: input?.status });
-          console.log('[Bookings] Status updated successfully');
-          return { success: true };
+          await readyHub();
+          return await adminUpdateBookingStatus(Number(input?.id), String(input?.status || ''));
         } catch (error) {
-          console.error('[Bookings] Error updating status:', error);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新預訂狀態失敗' });
+          hubError(error, '更新預訂狀態失敗');
         }
       }),
 
@@ -643,22 +767,53 @@ export const appRouter = router({
     confirmBankTransfer: adminProcedure
       .input(bookingIdSchema)
       .mutation(async ({ input }) => {
-        const bookingId = resolveBookingId(input);
-        console.log('[Bookings] Admin confirming bank transfer for booking:', bookingId);
         try {
-          await db.updateBooking(bookingId, { status: 'paid' });
-          console.log('[Bookings] Bank transfer confirmed');
-          return { success: true };
+          await readyHub();
+          return await adminMarkPaid(resolveBookingId(input));
         } catch (error) {
-          console.error('[Bookings] Error confirming transfer:', error instanceof Error ? error.message : 'unknown error');
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '確認轉賬失敗' });
+          hubError(error, '確認轉賬失敗');
         }
       }),
 
-    sendEmail: publicProcedure
-      .input(z.any())
-      .mutation(async () => {
-        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '系統目前無法寄送確認信。請透過官方 LINE 或電話與櫃檯聯繫。' });
+    markPaid: adminProcedure
+      .input(bookingIdSchema)
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await adminMarkPaid(resolveBookingId(input));
+        } catch (error) {
+          hubError(error, '標記已付款失敗');
+        }
+      }),
+
+    sendEmail: adminProcedure
+      .input(bookingIdSchema)
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          const booking = await db.getBookingById(resolveBookingId(input));
+          if (!booking) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到此訂單' });
+          const room = await db.getRoomTypeById(booking.roomTypeId);
+          const result = await dispatchBookingNotifications({
+            bookingId: booking.id,
+            confirmationCode: booking.confirmationCode || `OB${String(booking.id).padStart(6, '0')}`,
+            guestName: booking.guestName,
+            guestPhone: booking.guestPhone,
+            guestEmail: booking.guestEmail,
+            roomName: room?.name || `房型 #${booking.roomTypeId}`,
+            roomTypeId: booking.roomTypeId,
+            checkInDate: booking.checkInDate,
+            checkOutDate: booking.checkOutDate,
+            quantity: booking.quantity,
+            totalPrice: booking.totalPrice,
+            specialRequests: booking.specialRequests,
+            arrivalTime: booking.arrivalTime,
+            statusLabel: '補寄通知',
+          });
+          return { success: true, ...result };
+        } catch (error) {
+          hubError(error, '寄送通知失敗');
+        }
       }),
 
     reconciliationReport: adminProcedure
@@ -940,6 +1095,24 @@ export const appRouter = router({
         await readyHub();
         return listNotificationLogs(input?.limit || 50);
       }),
+
+    config: adminProcedure
+      .input(z.void().optional())
+      .query(() => getNotifyConfigStatus()),
+
+    testLine: adminProcedure
+      .input(z.void().optional())
+      .mutation(async () => {
+        await readyHub();
+        return sendTestLinePush();
+      }),
+
+    testEmail: adminProcedure
+      .input(z.void().optional())
+      .mutation(async () => {
+        await readyHub();
+        return sendTestEmail();
+      }),
   }),
 
   chat: router({
@@ -991,40 +1164,31 @@ export const appRouter = router({
         data: z.string(),
       }))
       .mutation(async ({ input }) => {
-        if (!input.data.startsWith('data:image/')) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '無效的圖片格式' });
+        const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+        if (!token) {
+          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '尚未設定 BLOB_READ_WRITE_TOKEN，無法上傳照片' });
         }
-
-        const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-        const apiKey = process.env.CLOUDINARY_API_KEY;
-        const apiSecret = process.env.CLOUDINARY_API_SECRET;
-        if (!cloudName || !apiKey || !apiSecret) {
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '圖片上傳服務尚未設定完成' });
-        }
-
-        cloudinary.config({
-          cloud_name: cloudName,
-          api_key: apiKey,
-          api_secret: apiSecret,
-        });
-
         try {
-          const uploadResult = await cloudinary.uploader.upload(input.data, {
-            folder: 'european-castle-hotel/rooms',
-            resource_type: 'image',
-            public_id: `img_${Date.now()}_${nanoid(10)}`,
-            overwrite: false,
-            unique_filename: true,
+          const { put } = await import('@vercel/blob');
+          const { decodeImageDataUrl } = await import('./hub/image-validate.js');
+          const decoded = decodeImageDataUrl(input.data);
+          const extension = decoded.mime === 'image/png' ? 'png' : decoded.mime === 'image/webp' ? 'webp' : 'jpg';
+          const blob = await put(`oubao/${Date.now()}_${nanoid(8)}.${extension}`, decoded.buffer, {
+            access: 'public',
+            contentType: decoded.mime,
+            token,
           });
-
           return {
             success: true,
-            url: uploadResult.secure_url,
+            url: blob.url,
             filename: input.filename,
           };
         } catch (error) {
           console.error('[Upload] tRPC upload failed:', error instanceof Error ? error.message : 'unknown error');
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '圖片上傳失敗' });
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: error instanceof Error ? error.message : '圖片上傳失敗',
+          });
         }
       }),
   }),

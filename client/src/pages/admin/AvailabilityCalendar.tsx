@@ -20,7 +20,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
 export default function AvailabilityCalendar() {
-  const { data: roomTypes } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes } = trpc.roomTypes.listAdmin.useQuery();
   const utils = trpc.useUtils();
 
   // 狀態管理

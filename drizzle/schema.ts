@@ -39,6 +39,7 @@ export const roomTypes = mysqlTable("room_types", {
   images: text("images"), // JSON array of image URLs
   amenities: text("amenities"), // JSON array of amenities
   isAvailable: boolean("isAvailable").default(true).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
   displayOrder: int("displayOrder").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -62,7 +63,7 @@ export const bookings = mysqlTable("bookings", {
   numberOfGuests: int("numberOfGuests").notNull().default(2),
   totalPrice: decimal("totalPrice", { precision: 10, scale: 2 }).notNull(),
   specialRequests: text("specialRequests"),
-  status: mysqlEnum("status", ["pending", "confirmed", "pending_payment", "paid", "cash_on_site", "completed", "cancelled", "refunded", "expired"]).default("pending").notNull(),
+  status: mysqlEnum("status", ["pending", "pending_confirmation", "confirmed", "pending_payment", "paid", "cash_on_site", "completed", "cancelled", "refunded", "expired"]).default("pending").notNull(),
   paymentStatus: mysqlEnum("paymentStatus", ["pending_payment", "paid", "cancelled", "refunded", "expired"]).default("pending_payment"),
   bookingMode: mysqlEnum("bookingMode", ["overnight", "rest"]).default("overnight").notNull(),
   restHours: int("restHours"),
@@ -72,6 +73,7 @@ export const bookings = mysqlTable("bookings", {
   confirmationCode: varchar("confirmationCode", { length: 32 }),
   linePayTransactionId: varchar("linePayTransactionId", { length: 64 }),
   linePayOrderId: varchar("linePayOrderId", { length: 64 }),
+  checkoutToken: varchar("checkoutToken", { length: 64 }),
   expiresAt: timestamp("expiresAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -170,6 +172,10 @@ export const homeConfig = mysqlTable("home_config", {
   vipGarageImage: varchar("vipGarageImage", { length: 500 }),
   deluxeRoomImage: varchar("deluxeRoomImage", { length: 500 }),
   facilitiesImage: varchar("facilitiesImage", { length: 500 }),
+  heroTitle: varchar("heroTitle", { length: 200 }),
+  heroSubtitle: varchar("heroSubtitle", { length: 500 }),
+  announcementBar: varchar("announcementBar", { length: 500 }),
+  lineOfficialUrl: varchar("lineOfficialUrl", { length: 500 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -240,7 +246,7 @@ export const notificationLogs = mysqlTable("notification_logs", {
   targetDate: varchar("targetDate", { length: 16 }),
   payload: text("payload").notNull(),
   messageText: text("messageText").notNull(),
-  status: mysqlEnum("status", ["sent", "simulated", "failed"]).notNull(),
+  status: mysqlEnum("status", ["sent", "simulated", "failed", "skipped_missing_env"]).notNull(),
   errorMessage: text("errorMessage"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });

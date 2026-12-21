@@ -359,8 +359,10 @@ export async function createRoomType(data: InsertRoomType) {
     const db = await getDB();
     console.log('[Database] Creating room type with data:', JSON.stringify(data, null, 2));
     const result = await db.insert(roomTypes).values(data);
+    const header = Array.isArray(result) ? result[0] : result;
+    const insertId = Number((header as { insertId?: number } | undefined)?.insertId);
     console.log('[Database] ✓ Room type created successfully, result:', result);
-    return result;
+    return insertId;
   } catch (error) {
     console.error('[Database] Failed to create room type');
     if (error instanceof Error) {
@@ -629,12 +631,49 @@ export async function getHomeConfig(): Promise<HomeConfig | null> {
 export async function updateHomeConfig(data: Partial<InsertHomeConfig>) {
   try {
     const db = await getDB();
-    const result = await db.update(homeConfig).set(data);
-    return result;
+    const existing = await db.select().from(homeConfig).limit(1);
+    if (existing[0]) {
+      await db.update(homeConfig).set(data).where(sql`${homeConfig.id} = ${existing[0].id}`);
+      return existing[0].id;
+    }
+    const result = await db.insert(homeConfig).values({
+      carouselImages: data.carouselImages ?? JSON.stringify([]),
+      vipGarageImage: data.vipGarageImage ?? '',
+      deluxeRoomImage: data.deluxeRoomImage ?? '',
+      facilitiesImage: data.facilitiesImage ?? '',
+      heroTitle: data.heroTitle ?? null,
+      heroSubtitle: data.heroSubtitle ?? null,
+      announcementBar: data.announcementBar ?? null,
+      lineOfficialUrl: data.lineOfficialUrl ?? null,
+    });
+    const header = Array.isArray(result) ? result[0] : result;
+    return Number((header as { insertId?: number } | undefined)?.insertId);
   } catch (error) {
     console.error('[Database] Failed to update home config:', error);
     throw error;
   }
+}
+
+export async function getNewsById(id: number): Promise<News | null> {
+  try {
+    const db = await getDB();
+    const result = await db.select().from(news).where(sql`${news.id} = ${id}`);
+    return result[0] as News || null;
+  } catch (error) {
+    console.error('[Database] Failed to fetch news:', error);
+    throw error;
+  }
+}
+
+export async function updateUserPassword(id: number, passwordHash: string) {
+  const db = await getDB();
+  await db.update(users).set({ passwordHash }).where(sql`${users.id} = ${id}`);
+}
+
+export async function getUserById(id: number) {
+  const db = await getDB();
+  const result = await db.select().from(users).where(sql`${users.id} = ${id}`);
+  return result[0] || null;
 }
 
 // Room Type operations

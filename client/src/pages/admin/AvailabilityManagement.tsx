@@ -23,7 +23,7 @@ export default function AvailabilityManagement() {
   const [batchCloseQuantity, setBatchCloseQuantity] = useState<number>(0);
 
   // Fetch room types
-  const { data: roomTypes = [] } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes = [] } = trpc.roomTypes.listAdmin.useQuery();
 
   // Calculate date range for current month
   const startOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);

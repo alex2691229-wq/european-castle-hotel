@@ -26,7 +26,7 @@ export default function RoomBatchUpdate() {
   const [rooms, setRooms] = useState<RoomUpdateData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   
-  const { data: dbRooms } = trpc.roomTypes.list.useQuery();
+  const { data: dbRooms } = trpc.roomTypes.listAdmin.useQuery();
   const updateMutation = trpc.roomTypes.update.useMutation();
   const utils = trpc.useUtils();
 
