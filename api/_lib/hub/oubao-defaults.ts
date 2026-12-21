@@ -8,6 +8,7 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '2280.00',
     maxSalesQuantity: 2,
     displayOrder: 1,
+    images: JSON.stringify(['/images/rooms/01_double_king.jpg']),
   },
   {
     name: '雙人兩小床',
@@ -18,6 +19,7 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '2280.00',
     maxSalesQuantity: 2,
     displayOrder: 2,
+    images: JSON.stringify(['/images/rooms/02_double_twin.jpg']),
   },
   {
     name: '三人一大一小床',
@@ -28,6 +30,7 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '3180.00',
     maxSalesQuantity: 2,
     displayOrder: 3,
+    images: JSON.stringify(['/images/rooms/03_triple_king_single.jpg']),
   },
   {
     name: '三人三小床',
@@ -38,6 +41,7 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '3180.00',
     maxSalesQuantity: 2,
     displayOrder: 4,
+    images: JSON.stringify(['/images/rooms/04_triple_three_single.jpg']),
   },
   {
     name: '四人兩大床',
@@ -48,6 +52,7 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '3880.00',
     maxSalesQuantity: 2,
     displayOrder: 5,
+    images: JSON.stringify(['/images/rooms/05_quad_two_king.jpg']),
   },
   {
     name: '六人房（兩大兩小床）',
@@ -58,5 +63,6 @@ export const OUBAO_DEFAULT_ROOM_TYPES = [
     weekendPrice: '4280.00',
     maxSalesQuantity: 1,
     displayOrder: 6,
+    images: JSON.stringify(['/images/rooms/06_family_six.jpg']),
   },
 ] as const;
