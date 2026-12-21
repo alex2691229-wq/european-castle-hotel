@@ -6,7 +6,7 @@ export default function StickyBookingCta() {
   if (location.startsWith("/book")) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col gap-2">
+    <div className="fixed bottom-20 right-4 z-40 flex flex-col gap-2 md:bottom-4">
       <Link
         href="/book"
         className="rounded-full bg-[#C8A464] px-4 py-3 text-sm font-bold text-black shadow-lg"
