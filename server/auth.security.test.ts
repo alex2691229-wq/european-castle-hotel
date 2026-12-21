@@ -25,7 +25,7 @@ vi.mock("./db", () => ({
   getDb: async () => null,
 }));
 
-vi.mock("../api/db.js", () => ({
+vi.mock("../api/_lib/db.js", () => ({
   getUserByUsername: async (username: string) =>
     apiState.users.find(user => user.username === username) ?? null,
   getDB: async () => {
@@ -91,7 +91,7 @@ describe("admin session checks", () => {
     serverBase = serverListener.baseUrl;
     closers.push(serverListener.close);
 
-    const apiRouterModule = await import("../api/routers.js");
+    const apiRouterModule = await import("../api/_lib/routers.js");
     const apiContextModule = await import("../api/_core/context.js");
     const apiApp = express();
     apiApp.use(express.json());

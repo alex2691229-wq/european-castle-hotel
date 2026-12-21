@@ -2,7 +2,7 @@
 import { COOKIE_NAME, ONE_YEAR_MS } from '../_shared/const.js';
 // @ts-nocheck
 import type { Express, Request, Response } from 'express';
-import * as db from '../db.js';
+import * as db from '../_lib/db.js';
 import { getSessionCookieOptions } from './cookies.js';
 import { sdk } from './sdk.js';
 

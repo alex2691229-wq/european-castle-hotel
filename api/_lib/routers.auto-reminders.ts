@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { router, protectedProcedure } from './_core/trpc.js';
+import { router, protectedProcedure } from '../_core/trpc.js';
 // @ts-nocheck
 import { TRPCError } from '@trpc/server';
 import {

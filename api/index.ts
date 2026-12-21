@@ -1,12 +1,12 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 
-import { getDB, getAllRoomTypes, seedFacilitiesIfEmpty, seedNewsIfEmpty, seedRoomTypesIfEmpty } from './db.js';
-import { appRouter } from './routers.js';
+import { getDB, getAllRoomTypes, seedFacilitiesIfEmpty, seedNewsIfEmpty, seedRoomTypesIfEmpty } from './_lib/db.js';
+import { appRouter } from './_lib/routers.js';
 import { createContext } from './_core/context.js';
-import { seedAdminAccount } from './seed-admin.js';
+import { seedAdminAccount } from './_lib/seed-admin.js';
 import uploadHandler from './upload.js';
-import { ensureQuotaHubSchema } from './hub/schema-ensure.js';
+import { ensureQuotaHubSchema } from './_lib/hub/schema-ensure.js';
 
 const BLOCKED_API_PATHS = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
 

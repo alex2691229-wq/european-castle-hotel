@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { getDB } from '../db.js';
-import { roomTypes } from '../../drizzle/schema.js';
+import { roomTypes } from '../../../drizzle/schema.js';
 import { OUBAO_DEFAULT_ROOM_TYPES } from './oubao-defaults.js';
 
 export async function loadOubaoDefaultRoomTypes() {

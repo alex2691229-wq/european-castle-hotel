@@ -11,7 +11,7 @@ const apiState = vi.hoisted(() => ({
   createBookingImpl: async () => 101 as number,
 }));
 
-vi.mock("../api/db.js", () => ({
+vi.mock("../api/_lib/db.js", () => ({
   getUserByUsername: async () => null,
   getDB: async () => {
     throw new Error("DATABASE_URL environment variable is not set");
@@ -61,7 +61,7 @@ describe("booking security guards", () => {
   let apiBase = "";
 
   beforeAll(async () => {
-    const apiRouterModule = await import("../api/routers.js");
+    const apiRouterModule = await import("../api/_lib/routers.js");
     const apiContextModule = await import("../api/_core/context.js");
     const apiApp = express();
     apiApp.use(express.json());

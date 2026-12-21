@@ -29,8 +29,8 @@ import {
   featuredServices,
   FeaturedService,
   InsertFeaturedService
-} from '../drizzle/schema.js';
-import { ENV } from './_core/env.js';
+} from '../../drizzle/schema.js';
+import { ENV } from '../_core/env.js';
 
 // Singleton pattern for database connection
 let _db: MySql2Database | null = null;

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { getDB } from '../db.js';
-import { bookings, roomAvailability, roomTypes, type RoomType } from '../../drizzle/schema.js';
+import { bookings, roomAvailability, roomTypes, type RoomType } from '../../../drizzle/schema.js';
 import { dateFromDb, eachNight, toSqlDateTime } from './dates.js';
 import { nightlyRate, stayTotal } from './pricing.js';
 

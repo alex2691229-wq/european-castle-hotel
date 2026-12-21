@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isWeekendNight, eachNight } from './dates';
-import { nightlyRate, stayTotal } from './pricing';
-import { signLinePayRequest } from './line-pay';
-import { OUBAO_DEFAULT_ROOM_TYPES } from './oubao-defaults';
+import { isWeekendNight, eachNight } from './dates.js';
+import { nightlyRate, stayTotal } from './pricing.js';
+import { signLinePayRequest } from './line-pay.js';
+import { OUBAO_DEFAULT_ROOM_TYPES } from './oubao-defaults.js';
 
 describe('quota pricing', () => {
   it('treats Sunday as weekday and Friday as weekend', () => {

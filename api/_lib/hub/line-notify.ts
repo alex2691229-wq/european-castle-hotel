@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { getDB } from '../db.js';
-import { notificationLogs } from '../../drizzle/schema.js';
+import { notificationLogs } from '../../../drizzle/schema.js';
 import { dateFromDb, nightCount } from './dates.js';
 
 export type CounterEventType = 'booking_paid' | 'booking_cancelled' | 'booking_refunded' | 'quick_close' | 'quick_reopen' | 'close_all_today';

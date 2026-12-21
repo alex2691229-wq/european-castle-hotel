@@ -1,10 +1,10 @@
 // @ts-nocheck
-import { router, protectedProcedure } from './_core/trpc.js';
+import { router, protectedProcedure } from '../_core/trpc.js';
 // @ts-nocheck
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { getDB } from './db.js';
-import { bookings, roomTypes } from '../drizzle/schema.js';
+import { bookings, roomTypes } from '../../drizzle/schema.js';
 import { sql, eq, and, gte, lte, desc } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 

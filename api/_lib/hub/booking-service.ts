@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { getDB } from '../db.js';
-import { bookings, paymentDetails, roomTypes, type Booking } from '../../drizzle/schema.js';
+import { bookings, paymentDetails, roomTypes, type Booking } from '../../../drizzle/schema.js';
 import { dateFromDb, isIsoDate, taipeiToday } from './dates.js';
 import {
   confirmLinePayPayment,
