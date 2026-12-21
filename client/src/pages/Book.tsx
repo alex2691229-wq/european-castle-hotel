@@ -285,7 +285,9 @@ export default function Book() {
             {quoteQuery.data && (
               <div className={`rounded-lg px-4 py-3 text-sm ${quoteQuery.data.bookable ? "bg-emerald-500/15 text-emerald-200" : "bg-red-500/15 text-red-200"}`}>
                 剩餘線上配額 {quoteQuery.data.remaining} 間
-                {quoteQuery.data.bookable ? "，可繼續付款。" : "，目前無法線上預訂。"}
+                {quoteQuery.data.bookable
+                  ? (payMode?.lineConfirm ? "，可繼續送出預約。" : "，可繼續付款。")
+                  : "，目前無法線上預訂。"}
               </div>
             )}
 
@@ -318,7 +320,7 @@ export default function Book() {
           </div>
 
           <aside className="rounded-2xl border border-[#C8A464]/30 bg-[#132238] p-5 h-fit">
-            <h2 className="text-xl font-bold text-[#D4AF37] mb-4">結帳明細</h2>
+            <h2 className="text-xl font-bold text-[#D4AF37] mb-4">{payMode?.lineConfirm ? "預約明細" : "結帳明細"}</h2>
             <div className="space-y-2 text-sm text-slate-200">
               <p>房型：{selectedRoom?.name || "尚未選擇"}</p>
               <p>日期：{checkInDate} → {checkOutDate}</p>
@@ -342,7 +344,11 @@ export default function Book() {
                   ? "送出預約並用 LINE 確認"
                   : "使用 LINE Pay 付款"}
             </button>
-            <p className="mt-3 text-xs text-slate-400">付款完成後，櫃檯將收到訂單通知並登錄現場系統留房。</p>
+            <p className="mt-3 text-xs text-slate-400">
+              {payMode?.lineConfirm
+                ? "送出後，櫃檯會立刻收到 LINE 與 Email 通知。請再用官方 LINE 傳送訂房編號完成確認。"
+                : "付款完成後，櫃檯將收到訂單通知並登錄現場系統留房。"}
+            </p>
             <button type="button" onClick={() => navigate("/rooms")} className="mt-3 w-full text-sm text-[#C8A464] underline">
               返回房型介紹
             </button>

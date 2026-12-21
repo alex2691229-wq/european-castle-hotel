@@ -159,7 +159,7 @@ export default function Home() {
                 {homeConfig?.heroSubtitle || "台南新營・私人車庫／露天停車・線上即時訂房"}
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
+              <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6 px-4 sm:px-0">
                 <Link 
                   href="/book" 
                   className="px-8 py-3 border-2 border-white text-white font-bold hover:bg-white/10 transition-all rounded shadow-gold hover:shadow-gold"
