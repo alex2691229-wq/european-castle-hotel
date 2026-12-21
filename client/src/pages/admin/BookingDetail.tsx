@@ -29,7 +29,7 @@ export default function BookingDetail() {
   const deleteBookingMutation = trpc.bookings.deleteBooking.useMutation({
     onSuccess: () => {
       toast.success("訂單已刪除");
-      setLocation("/admin/bookings");
+      setLocation("/admin");
     },
     onError: (error) => {
       toast.error(error.message || "刪除失敗");
@@ -51,7 +51,7 @@ export default function BookingDetail() {
           <AlertCircle className="mx-auto mb-4 text-red-600" size={48} />
           <h2 className="text-2xl font-bold mb-2">訂單不存在</h2>
           <p className="text-muted-foreground mb-4">找不到訂單 #{bookingId}</p>
-          <Button onClick={() => setLocation("/admin/bookings")}>
+          <Button onClick={() => setLocation("/admin")}>
             <ArrowLeft size={16} className="mr-2" />
             返回訂單列表
           </Button>
@@ -101,7 +101,7 @@ export default function BookingDetail() {
         <div className="flex items-center gap-4">
           <Button
             variant="outline"
-            onClick={() => setLocation("/admin/bookings")}
+            onClick={() => setLocation("/admin")}
           >
             <ArrowLeft size={16} className="mr-2" />
             返回

@@ -8,6 +8,8 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import AIChatBot from "./components/AIChatBot";
+import AdminGuard from "./components/AdminGuard";
+import StickyBookingCta from "./components/StickyBookingCta";
 import Home from "./pages/Home";
 import Rooms from "./pages/Rooms";
 import RoomDetail from "./pages/RoomDetail";
@@ -61,11 +63,13 @@ function Router() {
           <Route path="/news/:id" component={NewsDetail} />
           <Route path="/facilities" component={Facilities} />
           <Route path="/location" component={Location} />
-          <Route path="/admin/availability" component={QuotaCalendar} />
-          <Route path="/admin/quick-close" component={QuickClose} />
+          <Route path="/admin/availability">{() => <AdminGuard><QuotaCalendar /></AdminGuard>}</Route>
+          <Route path="/admin/quick-close">{() => <AdminGuard><QuickClose /></AdminGuard>}</Route>
+          <Route path="/admin/bookings/:id">{() => <AdminGuard><BookingDetail /></AdminGuard>}</Route>
+          <Route path="/admin/bookings">{() => <AdminGuard><Admin /></AdminGuard>}</Route>
           <Route path="/admin" component={Admin} />
 
-          <Route path="/admin/reconciliation" component={ReconciliationReport} />
+          <Route path="/admin/reconciliation">{() => <AdminGuard><ReconciliationReport /></AdminGuard>}</Route>
           <Route path="/privacy" component={Privacy} />
           <Route path="/transportation" component={Transportation} />
           <Route path="/terms" component={TermsOfService} />
@@ -76,6 +80,7 @@ function Router() {
       </div>
       {!hideChrome && <Footer />}
       {!hideChrome && <AIChatBot />}
+      {!hideChrome && !location.startsWith("/admin") && !location.startsWith("/login") && <StickyBookingCta />}
     </>
   );
 }

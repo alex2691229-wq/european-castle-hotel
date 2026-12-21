@@ -68,7 +68,7 @@ async function runEnsure() {
   try {
     if (await tableExists(conn, 'bookings')) {
       await conn.execute(
-        "ALTER TABLE `bookings` MODIFY COLUMN `status` enum('pending','confirmed','pending_payment','paid','cash_on_site','completed','cancelled','refunded','expired') NOT NULL DEFAULT 'pending'",
+        "ALTER TABLE `bookings` MODIFY COLUMN `status` enum('pending','pending_confirmation','confirmed','pending_payment','paid','cash_on_site','completed','cancelled','refunded','expired') NOT NULL DEFAULT 'pending'",
       );
       const paymentStatusAdded = !(await columnExists(conn, 'bookings', 'paymentStatus'));
       await addColumnIfMissing(conn, 'bookings', 'paymentStatus', "`paymentStatus` enum('pending_payment','paid','cancelled','refunded','expired') DEFAULT 'pending_payment'");
@@ -81,6 +81,7 @@ async function runEnsure() {
       await addColumnIfMissing(conn, 'bookings', 'linePayTransactionId', '`linePayTransactionId` varchar(64) NULL');
       await addColumnIfMissing(conn, 'bookings', 'linePayOrderId', '`linePayOrderId` varchar(64) NULL');
       await addColumnIfMissing(conn, 'bookings', 'expiresAt', '`expiresAt` timestamp NULL');
+      await addColumnIfMissing(conn, 'bookings', 'checkoutToken', '`checkoutToken` varchar(64) NULL');
 
       if (paymentStatusAdded) {
         await conn.execute(`
@@ -93,6 +94,18 @@ async function runEnsure() {
           END
         `);
       }
+    }
+
+    if (await tableExists(conn, 'room_types')) {
+      await addColumnIfMissing(conn, 'room_types', 'isActive', '`isActive` boolean NOT NULL DEFAULT true');
+      await conn.execute('UPDATE room_types SET isActive = 0 WHERE id IN (34, 35)');
+    }
+
+    if (await tableExists(conn, 'home_config')) {
+      await addColumnIfMissing(conn, 'home_config', 'heroTitle', '`heroTitle` varchar(200) NULL');
+      await addColumnIfMissing(conn, 'home_config', 'heroSubtitle', '`heroSubtitle` varchar(500) NULL');
+      await addColumnIfMissing(conn, 'home_config', 'announcementBar', '`announcementBar` varchar(500) NULL');
+      await addColumnIfMissing(conn, 'home_config', 'lineOfficialUrl', '`lineOfficialUrl` varchar(500) NULL');
     }
 
     if (await tableExists(conn, 'room_availability')) {
@@ -138,9 +151,36 @@ async function runEnsure() {
         targetDate VARCHAR(16) NULL,
         payload TEXT NOT NULL,
         messageText TEXT NOT NULL,
-        status ENUM('sent', 'simulated', 'failed') NOT NULL,
+        status ENUM('sent', 'simulated', 'failed', 'skipped_missing_env') NOT NULL,
         errorMessage TEXT NULL,
         createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    if (await tableExists(conn, 'notification_logs')) {
+      await conn.execute(
+        "ALTER TABLE `notification_logs` MODIFY COLUMN `status` enum('sent','simulated','failed','skipped_missing_env') NOT NULL",
+      );
+    }
+
+    await conn.execute(`
+      CREATE TABLE IF NOT EXISTS login_attempts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        attemptKey VARCHAR(191) NOT NULL,
+        failures INT NOT NULL DEFAULT 0,
+        resetAt TIMESTAMP NOT NULL,
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY login_attempts_key_uidx (attemptKey)
+      )
+    `);
+    await conn.execute(`
+      CREATE TABLE IF NOT EXISTS booking_rate_limits (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        limitKey VARCHAR(191) NOT NULL,
+        hits INT NOT NULL DEFAULT 0,
+        resetAt TIMESTAMP NOT NULL,
+        updatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY booking_rate_limits_key_uidx (limitKey)
       )
     `);
 

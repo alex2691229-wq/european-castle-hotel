@@ -146,6 +146,16 @@ describe("booking security guards", () => {
     expect(response.text).not.toContain('"available":true');
   });
 
+  it("rejects cancelCheckout without a checkout token", async () => {
+    const response = await trpc(apiBase, "bookings.cancelCheckout", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ json: { orderId: "OB123" } }),
+    });
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.text).not.toContain('"success":true');
+  });
+
   it("rate limits repeated failed admin logins", async () => {
     for (let i = 0; i < 5; i += 1) {
       const failed = await trpc(apiBase, "auth.login", {

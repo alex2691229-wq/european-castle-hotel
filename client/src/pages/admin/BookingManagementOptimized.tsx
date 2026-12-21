@@ -30,7 +30,7 @@ import { toast } from "sonner";
 
 export default function BookingManagementOptimized() {
   const { data: bookings, isLoading } = trpc.bookings.list.useQuery();
-  const { data: roomTypes } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes } = trpc.roomTypes.listAdmin.useQuery();
   const utils = trpc.useUtils();
 
   // 狀態管理
@@ -111,6 +111,26 @@ export default function BookingManagementOptimized() {
     },
     onError: (error) => {
       toast.error(error.message || "退款失敗");
+    },
+  });
+
+  const cancelBookingMutation = trpc.bookings.cancel.useMutation({
+    onSuccess: async () => {
+      await utils.bookings.list.invalidate();
+      toast.success("已取消訂房並釋放配額");
+    },
+    onError: (error) => {
+      toast.error(error.message || "取消失敗");
+    },
+  });
+
+  const markPaidMutation = trpc.bookings.markPaid.useMutation({
+    onSuccess: async () => {
+      await utils.bookings.list.invalidate();
+      toast.success("已標記為已付款");
+    },
+    onError: (error) => {
+      toast.error(error.message || "標記失敗");
     },
   });
 
@@ -260,6 +280,12 @@ export default function BookingManagementOptimized() {
     > = {
       pending: {
         label: "待確認",
+        bg: "bg-yellow-100",
+        text: "text-yellow-800",
+        icon: Clock,
+      },
+      pending_confirmation: {
+        label: "待 LINE 確認",
         bg: "bg-yellow-100",
         text: "text-yellow-800",
         icon: Clock,
@@ -628,7 +654,7 @@ export default function BookingManagementOptimized() {
 
                   {/* 快速操作按鈕 */}
                   <div className="flex flex-wrap gap-2">
-                    {booking.status === "pending" && (
+                    {(booking.status === "pending" || booking.status === "pending_confirmation") && (
                       <Button
                         size="sm"
                         className="bg-green-600 hover:bg-green-700 text-white"
@@ -685,16 +711,18 @@ export default function BookingManagementOptimized() {
                       </>
                     )}
 
-                    {booking.status === "pending_payment" && (
+                    {(booking.status === "pending_payment" || booking.status === "pending_confirmation" || booking.status === "confirmed") && (
                       <Button
                         size="sm"
                         className="bg-green-600 hover:bg-green-700 text-white"
                         onClick={() => {
-                          setSelectedBookingId(booking.id);
-                          setBankTransferDialogOpen(true);
+                          if (confirm("確定標記此訂單為已付款嗎？")) {
+                            markPaidMutation.mutate({ id: booking.id });
+                          }
                         }}
+                        disabled={markPaidMutation.isPending}
                       >
-                        ✓ 確認銀行轉帳
+                        標記已付款
                       </Button>
                     )}
 
@@ -755,19 +783,40 @@ export default function BookingManagementOptimized() {
                           </Button>
                           <Button
                             size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              window.location.href = `/admin/bookings/${booking.id}`;
+                            }}
+                          >
+                            訂單詳情
+                          </Button>
+                          <Button
+                            size="sm"
                             variant="destructive"
                             onClick={() => {
-                              if (confirm("確定要刪除這個訂單嗎？")) {
+                              if (confirm("確定要取消這個訂單並釋放配額嗎？")) {
+                                cancelBookingMutation.mutate({ id: booking.id });
+                              }
+                            }}
+                            disabled={cancelBookingMutation.isPending}
+                          >
+                            {cancelBookingMutation.isPending ? (
+                              <Loader2 size={14} className="animate-spin mr-1" />
+                            ) : (
+                              <Trash2 size={14} className="mr-1" />
+                            )}
+                            取消訂房
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              if (confirm("確定要刪除這個訂單並釋放配額嗎？")) {
                                 deleteBookingMutation.mutate({ id: booking.id });
                               }
                             }}
                             disabled={deleteBookingMutation.isPending}
                           >
-                            {deleteBookingMutation.isPending ? (
-                              <Loader2 size={14} className="animate-spin mr-1" />
-                            ) : (
-                              <Trash2 size={14} className="mr-1" />
-                            )}
                             刪除
                           </Button>
                         </>

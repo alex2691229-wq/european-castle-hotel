@@ -7,6 +7,7 @@ import { createContext } from './_core/context.js';
 import { seedAdminAccount } from './_lib/seed-admin.js';
 import uploadHandler from './upload.js';
 import { ensureQuotaHubSchema } from './_lib/hub/schema-ensure.js';
+import { applySecurityHeaders, corsOrigin } from './_lib/hub/security-headers.js';
 
 const BLOCKED_API_PATHS = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
 
@@ -56,9 +57,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error('[Handler] Seeding error:', error instanceof Error ? error.message : 'unknown error');
   }
 
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  applySecurityHeaders(res);
+  res.setHeader('Access-Control-Allow-Origin', corsOrigin());
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -88,12 +91,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.url?.includes('/api/status')) {
-      return res.json({
-        env: process.env.NODE_ENV || 'development',
-        db: 'check_pending',
-        version: 'Production-v2.1-Clean',
-        timestamp: new Date().toISOString()
-      });
+      return res.status(404).json({ error: 'Not found' });
     }
 
     if (req.url?.includes('/api/room-types')) {

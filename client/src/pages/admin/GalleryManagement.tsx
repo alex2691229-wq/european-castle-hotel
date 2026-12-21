@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Loader2, Upload, Trash2, Image as ImageIcon } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 export default function GalleryManagement() {
   const [uploading, setUploading] = useState(false);
@@ -20,33 +21,26 @@ export default function GalleryManagement() {
     try {
       for (const file of Array.from(files)) {
         // 驗證文件類型
-        if (!file.type.startsWith("image/")) {
-          toast.error(`${file.name} 不是圖片文件`);
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+          toast.error(`${file.name} 不是有效的圖片格式`);
           continue;
         }
 
-        // 驗證文件大小（最大 10MB）
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(`${file.name} 超過 10MB 限制`);
+        if (file.size > 8 * 1024 * 1024) {
+          toast.error(`${file.name} 超過 8MB 限制`);
           continue;
         }
 
-        // 這裡應該調用上傳 API
-        // 暫時使用本地 URL 作示例
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          const url = event.target?.result as string;
-          setImages((prev) => [
-            ...prev,
-            {
-              id: Date.now().toString(),
-              url,
-              name: file.name,
-            },
-          ]);
-          toast.success(`${file.name} 上傳成功`);
-        };
-        reader.readAsDataURL(file);
+        const url = await uploadAdminImage(file);
+        setImages((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}-${file.name}`,
+            url,
+            name: file.name,
+          },
+        ]);
+        toast.success(`${file.name} 上傳成功`);
       }
     } catch (error) {
       toast.error("上傳失敗，請重試");

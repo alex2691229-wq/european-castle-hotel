@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, Edit2, Upload, X, AlertCircle } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 function RoomManagement() {
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -22,10 +23,11 @@ function RoomManagement() {
     weekendPrice: "",
     amenities: "",
     maxSalesQuantity: "10",
+    isActive: true,
   });
 
   const utils = trpc.useUtils();
-  const { data: rooms, isLoading } = trpc.roomTypes.list.useQuery();
+  const { data: rooms, isLoading } = trpc.roomTypes.listAdmin.useQuery();
   
   const createMutation = trpc.roomTypes.create.useMutation({
     onSuccess: () => {
@@ -73,65 +75,21 @@ function RoomManagement() {
     try {
       for (const file of Array.from(files)) {
         // 驗證檔案類型
-        if (!['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(file.type)) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
           toast.error(`${file.name} 不是有效的圖片格式`);
           continue;
         }
 
-        // 驗證檔案大小（最大 5MB）
-        if (file.size > 5 * 1024 * 1024) {
-          toast.error(`${file.name} 超過 5MB 限制`);
+        if (file.size > 8 * 1024 * 1024) {
+          toast.error(`${file.name} 超過 8MB 限制`);
           continue;
         }
 
         try {
-          // 使用 multipart/form-data，上傳欄位名必須是 file
-          const formData = new FormData();
-          formData.append('file', file);
-
           toast.loading(`正在上傳 ${file.name}...`);
-
-          let response = await fetch('/api/upload', {
-            method: 'POST',
-            credentials: 'include',
-            body: formData,
-          });
-
-          if (!response.ok) {
-            const reader = new FileReader();
-            const base64Promise = new Promise<string>((resolve, reject) => {
-              reader.onload = () => resolve(reader.result as string);
-              reader.onerror = reject;
-            });
-            reader.readAsDataURL(file);
-            const imageData = await base64Promise;
-
-            response = await fetch('/api/upload', {
-              method: 'POST',
-              credentials: 'include',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                imageData,
-                filename: file.name,
-              }),
-            });
-          }
-
-          if (!response.ok) {
-            const error = await response.json();
-            throw new Error(error.message || error.error || '上傳失敗');
-          }
-
-          const data = await response.json();
-          const uploadedUrl = data?.imageUrl || data?.data?.url;
-          if (data.success && uploadedUrl) {
-            newUrls.push(uploadedUrl);
-            toast.success(`${file.name} 上傳成功 ✓`);
-          } else {
-            throw new Error(data.message || data.error || '上傳失敗');
-          }
+          const uploadedUrl = await uploadAdminImage(file);
+          newUrls.push(uploadedUrl);
+          toast.success(`${file.name} 上傳成功 ✓`);
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : '上傳失敗';
           toast.error(`${file.name} 上傳失敗：${errorMsg}`);
@@ -161,6 +119,7 @@ function RoomManagement() {
       weekendPrice: "",
       amenities: "",
       maxSalesQuantity: "10",
+      isActive: true,
     });
     setUploadedImages([]);
     setEditingId(null);
@@ -183,6 +142,8 @@ function RoomManagement() {
       amenities: formData.amenities,
       maxSalesQuantity: parseInt(formData.maxSalesQuantity),
       images: JSON.stringify(uploadedImages),
+      isActive: formData.isActive,
+      isAvailable: formData.isActive,
     };
 
     if (editingId) {
@@ -202,6 +163,7 @@ function RoomManagement() {
       weekendPrice: room.weekendPrice,
       amenities: room.amenities || "",
       maxSalesQuantity: room.maxSalesQuantity.toString(),
+      isActive: room.isActive !== false,
     });
     setUploadedImages(room.images ? JSON.parse(room.images) : []);
   };
@@ -287,7 +249,7 @@ function RoomManagement() {
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               onChange={handleFileSelect}
               disabled={isUploading}
               className="hidden"
@@ -310,8 +272,17 @@ function RoomManagement() {
                 </>
               )}
             </Button>
-            <p className="text-sm text-gray-400 mt-2">支持 JPG、PNG、GIF、WebP，最大 5MB</p>
+            <p className="text-sm text-gray-400 mt-2">支持 JPG、PNG、WebP，最大 8MB，上傳前會自動壓縮</p>
           </div>
+
+          <label className="flex items-center gap-2 text-white text-sm">
+            <input
+              type="checkbox"
+              checked={formData.isActive}
+              onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+            />
+            公開顯示此房型（關閉後不會出現在官網與訂房頁）
+          </label>
 
           {/* 已上傳圖片預覽 */}
           {uploadedImages.length > 0 && (
@@ -370,7 +341,7 @@ function RoomManagement() {
           <Card key={room.id} className="p-4 bg-gray-800 border-gray-700">
             <div className="flex justify-between items-start">
               <div className="flex-1">
-                <h3 className="text-lg font-bold text-white">{room.name}</h3>
+                <h3 className="text-lg font-bold text-white">{room.name}{room.isActive === false ? "（已隱藏）" : ""}</h3>
                 <p className="text-gray-400">{room.description}</p>
                 <div className="flex gap-4 mt-2 text-sm text-gray-300">
                   <span>容納: {room.capacity} 人</span>

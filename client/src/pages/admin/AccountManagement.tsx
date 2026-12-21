@@ -31,6 +31,20 @@ export default function AccountManagement() {
     name: "",
     password: "",
   });
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const changePasswordMutation = trpc.auth.changePassword.useMutation({
+    onSuccess: () => {
+      toast.success("管理員密碼已更新");
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    },
+    onError: (error) => {
+      toast.error(error.message || "修改密碼失敗");
+    },
+  });
 
   // Queries
   const { data: admins = [], isLoading, refetch } = trpc.auth.listAdmins.useQuery();
@@ -224,6 +238,49 @@ export default function AccountManagement() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <Card className="p-6 bg-card border-border space-y-4">
+        <h2 className="text-xl font-bold text-foreground">修改管理員密碼</h2>
+        <p className="text-sm text-muted-foreground">新密碼至少 10 個字元。修改後請使用新密碼重新登入。</p>
+        <Input
+          type="password"
+          placeholder="目前密碼"
+          value={passwordForm.currentPassword}
+          onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+        />
+        <Input
+          type="password"
+          placeholder="新密碼（至少 10 碼）"
+          value={passwordForm.newPassword}
+          onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+        />
+        <Input
+          type="password"
+          placeholder="再次輸入新密碼"
+          value={passwordForm.confirmPassword}
+          onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+        />
+        <Button
+          className="bg-primary text-primary-foreground"
+          disabled={changePasswordMutation.isPending}
+          onClick={() => {
+            if (passwordForm.newPassword.length < 10) {
+              toast.error("新密碼至少需要 10 個字元");
+              return;
+            }
+            if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+              toast.error("兩次輸入的新密碼不一致");
+              return;
+            }
+            changePasswordMutation.mutate({
+              currentPassword: passwordForm.currentPassword,
+              newPassword: passwordForm.newPassword,
+            });
+          }}
+        >
+          修改管理員密碼
+        </Button>
+      </Card>
 
       <Card className="p-6 bg-card border-border">
         {isLoading ? (

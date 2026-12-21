@@ -8,6 +8,7 @@ import { Sparkles, Bed, Car, Wifi, Coffee, Shield } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import { TrackingModal } from "@/components/TrackingModal";
+import { HOTEL_LINE_ID, HOTEL_LINE_URL, HOTEL_PHONE } from "@/lib/hotel-contact";
 
 const DEFAULT_HERO_IMAGES = [
   "/hotel_exterior_night.webp",
@@ -108,6 +109,11 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background">
+      {homeConfig?.announcementBar ? (
+        <div className="bg-[#C8A464] text-black text-center text-sm font-semibold px-4 py-2">
+          {homeConfig.announcementBar}
+        </div>
+      ) : null}
       {/* Hero Section with Carousel */}
       <section className="relative h-screen">
         {/* Carousel Images */}
@@ -122,7 +128,7 @@ export default function Home() {
               <img
                 src={image}
                 alt={`Slide ${index + 1}`}
-                className="w-full h-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover"
                 onError={(e) => {
                   const fallback = DEFAULT_HERO_IMAGES[index % DEFAULT_HERO_IMAGES.length];
                   if (e.currentTarget.src.endsWith(fallback)) return;
@@ -141,7 +147,7 @@ export default function Home() {
               <div className="inline-block">
                 <div className="h-px w-20 bg-primary mx-auto mb-6" />
                 <h1 className="text-5xl md:text-7xl font-bold text-foreground mb-4 text-gold-gradient">
-                  歐堡商務汽車旅館
+                  {homeConfig?.heroTitle || "歐堡商務汽車旅館"}
                 </h1>
                 <p className="text-xl md:text-2xl text-muted-foreground tracking-widest">
                   EUROPEAN CASTLE HOTEL
@@ -150,24 +156,25 @@ export default function Home() {
               </div>
               
               <p className="text-lg md:text-xl text-foreground/90 max-w-2xl mx-auto leading-relaxed">
-                體驗永恆優雅與電影般的宏偉感，在台南新營享受奢華住宿體驗
+                {homeConfig?.heroSubtitle || "台南新營・私人車庫／露天停車・線上即時訂房"}
               </p>
 
-              <div className="flex gap-4 justify-center pt-6">
-                {/* 修正：移除內層 <a>，將樣式直接寫在 Link 上 */}
+              <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
                 <Link 
                   href="/book" 
                   className="px-8 py-3 border-2 border-white text-white font-bold hover:bg-white/10 transition-all rounded shadow-gold hover:shadow-gold"
                 >
-                  立即訂房
+                  線上即時訂房
                 </Link>
                 
-                <Link 
-                  href="/rooms" 
-                  className="px-8 py-3 border-2 border-white text-white hover:bg-white/10 transition-all rounded shadow-gold hover:shadow-gold font-semibold"
+                <a
+                  href={homeConfig?.lineOfficialUrl || HOTEL_LINE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-8 py-3 bg-[#00C300] text-white font-bold hover:bg-[#00b300] transition-all rounded"
                 >
-                  探索客房
-                </Link>
+                  LINE {HOTEL_LINE_ID} 專人訂房／詢問
+                </a>
               </div>
             </div>
           </div>
@@ -266,7 +273,7 @@ export default function Home() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {roomTypes?.map((room) => {
+              {roomTypes?.filter((room) => room.isActive !== false && room.isAvailable !== false).map((room) => {
                 const images = safeJsonParse(room.images);
                 const amenities = safeJsonParse(room.amenities);
 
@@ -441,14 +448,24 @@ export default function Home() {
             準備好享受奢華住宿嗎？
           </h2>
           <p className="text-gray-400 text-lg mb-8 max-w-2xl mx-auto">
-            立即預訂您的房間，體驗歐堡商務汽車旅館的獨特魅力
+            立即預訂您的房間，體驗歐堡商務汽車旅館的獨特魅力。電話 {HOTEL_PHONE}
           </p>
-          <button
-            onClick={() => window.location.href = '/book'}
-            className="px-12 py-4 bg-gold text-white font-bold text-lg hover:bg-gold/90 transition-colors rounded"
-          >
-            立即訂房
-          </button>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button
+              onClick={() => window.location.href = '/book'}
+              className="px-12 py-4 bg-gold text-white font-bold text-lg hover:bg-gold/90 transition-colors rounded"
+            >
+              線上即時訂房
+            </button>
+            <a
+              href={homeConfig?.lineOfficialUrl || HOTEL_LINE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-12 py-4 bg-[#00C300] text-white font-bold text-lg rounded"
+            >
+              LINE {HOTEL_LINE_ID} 專人訂房
+            </a>
+          </div>
         </div>
       </section>
 

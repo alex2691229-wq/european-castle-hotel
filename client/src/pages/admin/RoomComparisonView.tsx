@@ -25,7 +25,7 @@ export default function RoomComparisonView() {
   const [editIsOpen, setEditIsOpen] = useState(true);
 
   // 數據查詢
-  const { data: roomTypes = [] } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes = [] } = trpc.roomTypes.listAdmin.useQuery();
 
   // 計算當前月份的日期範圍
   const startOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);

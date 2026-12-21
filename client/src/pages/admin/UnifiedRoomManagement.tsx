@@ -32,7 +32,7 @@ export default function UnifiedRoomManagement() {
   const [applyToWeekends, setApplyToWeekends] = useState(true);
 
   // 數據查詢
-  const { data: roomTypes = [] } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes = [] } = trpc.roomTypes.listAdmin.useQuery();
   const utils = trpc.useUtils();
 
   // 計算當前月份的日期範圍

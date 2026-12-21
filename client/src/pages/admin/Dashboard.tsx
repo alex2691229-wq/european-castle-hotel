@@ -24,7 +24,7 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(true);
 
   const bookingsQuery = trpc.bookings.list.useQuery();
-  const roomTypesQuery = trpc.roomTypes.list.useQuery();
+  const roomTypesQuery = trpc.roomTypes.listAdmin.useQuery();
 
   useEffect(() => {
     if (bookingsQuery.data && roomTypesQuery.data) {

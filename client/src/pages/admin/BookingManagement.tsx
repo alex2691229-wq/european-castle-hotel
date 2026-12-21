@@ -127,7 +127,7 @@ export default function BookingManagement() {
   };
   
   // 獲取房型列表用於篩選
-  const { data: roomTypes } = trpc.roomTypes.list.useQuery();
+  const { data: roomTypes } = trpc.roomTypes.listAdmin.useQuery();
 
   // 計算倒計時和驗證數據
   const processedBookings = useMemo(() => {

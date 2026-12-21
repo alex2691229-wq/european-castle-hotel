@@ -8,17 +8,18 @@ export default function LinePayConfirm() {
   const params = new URLSearchParams(window.location.search);
   const orderId = params.get("orderId") || undefined;
   const transactionId = params.get("transactionId") || undefined;
+  const checkoutToken = params.get("token") || undefined;
   const confirmPay = trpc.bookings.confirmLinePay.useMutation();
   const confirmation = trpc.bookings.getConfirmation.useQuery(
-    { orderId, transactionId },
+    { orderId, transactionId, checkoutToken },
     { enabled: Boolean(orderId || transactionId) },
   );
 
   useEffect(() => {
     if (!orderId && !transactionId) return;
     if (confirmation.data?.status === "paid" || confirmation.data?.paymentStatus === "paid") return;
-    confirmPay.mutate({ orderId, transactionId });
-  }, [orderId, transactionId]);
+    confirmPay.mutate({ orderId, transactionId, checkoutToken });
+  }, [orderId, transactionId, checkoutToken]);
 
   const data = confirmPay.data || confirmation.data;
   const roomName = data && "roomName" in data && data.roomName

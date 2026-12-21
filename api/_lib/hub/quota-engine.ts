@@ -132,6 +132,9 @@ export async function quoteStay(roomTypeId: number, checkIn: string, checkOut: s
   if (!room) {
     throw new QuotaError('房型不存在');
   }
+  if (room.isAvailable === false || (room as { isActive?: boolean | number | null }).isActive === false || (room as { isActive?: boolean | number | null }).isActive === 0) {
+    throw new QuotaError('此房型目前未開放線上訂房');
+  }
 
   const nights = eachNight(checkIn, checkOut);
   const availabilityRows = await db.select().from(roomAvailability).where(
@@ -140,7 +143,7 @@ export async function quoteStay(roomTypeId: number, checkIn: string, checkOut: s
   const availabilityByDate = new Map(availabilityRows.map(row => [dateFromDb(row.date), row]));
 
   let remaining = Number.POSITIVE_INFINITY;
-  let bookable = room.isAvailable;
+  let bookable: boolean = Boolean(room.isAvailable);
   const nightly = nights.map(dateStr => {
     const row = availabilityByDate.get(dateStr);
     const maxSalesQuantity = row?.maxSalesQuantity ?? room.maxSalesQuantity;

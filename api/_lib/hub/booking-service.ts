@@ -9,6 +9,7 @@ import {
   refundLinePayPayment,
   requestLinePayPayment,
 } from './line-pay.js';
+import { dispatchBookingNotifications } from './booking-notify.js';
 import { formatBookingNotice, pushCounterNotification } from './line-notify.js';
 import {
   expireStalePendingBookings,
@@ -17,6 +18,7 @@ import {
   releaseQuotaInTx,
   reserveQuotaInTx,
 } from './quota-engine.js';
+import { getAppBaseUrl, getCheckoutMode, isProductionRuntime } from './runtime.js';
 
 const HOLD_MINUTES = 15;
 
@@ -24,18 +26,26 @@ function confirmationCode(id: number): string {
   return `OB${String(id).padStart(6, '0')}`;
 }
 
-function publicOrigin(req: { headers?: Record<string, unknown> }): string {
-  const headers = req.headers || {};
-  const forwardedProto = headers['x-forwarded-proto'];
-  const proto = Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto;
-  const forwardedHost = headers['x-forwarded-host'];
-  const hostHeader = headers.host;
-  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost)
-    || (Array.isArray(hostHeader) ? hostHeader[0] : hostHeader)
-    || 'localhost:3000';
-  const hostName = String(host);
-  const scheme = proto || (hostName.includes('localhost') || hostName.startsWith('127.0.0.1') ? 'http' : 'https');
-  return `${scheme}://${host}`;
+function asRows<T>(result: unknown): T[] {
+  if (Array.isArray(result) && Array.isArray(result[0])) {
+    return result[0] as T[];
+  }
+  if (Array.isArray(result)) {
+    return result as T[];
+  }
+  return [];
+}
+
+function maskPhone(phone: string | null | undefined): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 3) return '***';
+  return `${'*'.repeat(Math.max(0, digits.length - 3))}${digits.slice(-3)}`;
+}
+
+function roomIsBookable(room: { isAvailable?: boolean | number | null; isActive?: boolean | number | null }): boolean {
+  if (room.isAvailable === false || room.isAvailable === 0) return false;
+  if (room.isActive === false || room.isActive === 0) return false;
+  return true;
 }
 
 async function getRoom(roomTypeId: number) {
@@ -52,15 +62,34 @@ export async function getBookingRecord(id: number): Promise<Booking | null> {
 
 async function findByOrderOrTransaction(orderId?: string, transactionId?: string) {
   const db = await getDB();
-  if (transactionId) {
-    const rows = await db.select().from(bookings).where(sql`${bookings.linePayTransactionId} = ${transactionId}`);
-    if (rows[0]) return rows[0];
-  }
   if (orderId) {
     const rows = await db.select().from(bookings).where(sql`${bookings.linePayOrderId} = ${orderId}`);
     if (rows[0]) return rows[0];
   }
+  if (transactionId) {
+    const rows = await db.select().from(bookings).where(sql`${bookings.linePayTransactionId} = ${transactionId}`);
+    if (rows[0]) return rows[0];
+  }
   return null;
+}
+
+async function notifyBooking(booking: Booking, roomName: string, statusLabel: string) {
+  await dispatchBookingNotifications({
+    bookingId: booking.id,
+    confirmationCode: booking.confirmationCode || confirmationCode(booking.id),
+    guestName: booking.guestName,
+    guestPhone: booking.guestPhone,
+    guestEmail: booking.guestEmail,
+    roomName,
+    roomTypeId: booking.roomTypeId,
+    checkInDate: booking.checkInDate,
+    checkOutDate: booking.checkOutDate,
+    quantity: booking.quantity,
+    totalPrice: booking.totalPrice,
+    specialRequests: booking.specialRequests,
+    arrivalTime: booking.arrivalTime,
+    statusLabel,
+  });
 }
 
 export async function createDirectBooking(input: {
@@ -101,10 +130,18 @@ export async function createDirectBooking(input: {
 
   const room = await getRoom(input.roomTypeId);
   if (!room) throw new QuotaError('房型不存在');
+  if (!roomIsBookable(room)) throw new QuotaError('此房型目前未開放線上訂房');
+
+  const checkoutMode = getCheckoutMode();
+  if (isProductionRuntime() && checkoutMode === 'mock') {
+    throw new QuotaError('正式環境已關閉模擬付款');
+  }
 
   const db = await getDB();
-  const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
+  const expiresAt = checkoutMode === 'line_confirm' ? null : new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
   const orderId = `OB${Date.now()}${nanoid(6)}`;
+  const checkoutToken = nanoid(32);
+  const initialStatus = checkoutMode === 'line_confirm' ? 'pending_confirmation' : 'pending_payment';
 
   const bookingId = await db.transaction(async tx => {
     await reserveQuotaInTx(tx, room, input.checkInDate, input.checkOutDate, quantity);
@@ -112,13 +149,13 @@ export async function createDirectBooking(input: {
       INSERT INTO bookings (
         roomTypeId, guestName, guestEmail, guestPhone, checkInDate, checkOutDate,
         numberOfGuests, totalPrice, specialRequests, status, paymentStatus, bookingMode,
-        restHours, source, arrivalTime, quantity, linePayOrderId, expiresAt, createdAt, updatedAt
+        restHours, source, arrivalTime, quantity, linePayOrderId, checkoutToken, expiresAt, createdAt, updatedAt
       ) VALUES (
         ${input.roomTypeId}, ${input.guestName}, ${input.guestEmail || null}, ${input.guestPhone},
         ${`${input.checkInDate} 00:00:00`}, ${`${input.checkOutDate} 00:00:00`},
         ${input.numberOfGuests || room.capacity}, ${quote.total.toFixed(2)}, ${input.specialRequests || null},
-        'pending_payment', 'pending_payment', 'overnight', ${input.restHours ?? null}, 'website',
-        ${input.arrivalTime || null}, ${quantity}, ${orderId}, ${expiresAt}, NOW(), NOW()
+        ${initialStatus}, 'pending_payment', 'overnight', ${input.restHours ?? null}, 'website',
+        ${input.arrivalTime || null}, ${quantity}, ${orderId}, ${checkoutToken}, ${expiresAt}, NOW(), NOW()
       )
     `);
     const header = Array.isArray(result) ? result[0] : result;
@@ -131,15 +168,39 @@ export async function createDirectBooking(input: {
     return insertId;
   });
 
-  const origin = publicOrigin(input.req);
+  const created = await getBookingRecord(bookingId);
+  if (created) {
+    await notifyBooking(created, room.name, checkoutMode === 'line_confirm' ? '新預約待確認' : '新訂單待付款');
+  }
+
+  if (checkoutMode === 'line_confirm') {
+    return {
+      bookingId,
+      confirmationCode: confirmationCode(bookingId),
+      orderId,
+      checkoutToken,
+      transactionId: null,
+      paymentUrl: null,
+      mode: 'line_confirm' as const,
+      total: quote.total,
+      expiresAt,
+      quote,
+      roomName: room.name,
+      checkInDate: input.checkInDate,
+      checkOutDate: input.checkOutDate,
+      guestName: input.guestName,
+    };
+  }
+
+  const origin = getAppBaseUrl();
   try {
     const payment = await requestLinePayPayment({
       orderId,
       amount: Math.round(quote.total),
       productName: `${room.name} ${input.checkInDate}~${input.checkOutDate}`,
-      confirmUrl: `${origin}/booking/linepay-confirm?orderId=${encodeURIComponent(orderId)}`,
-      cancelUrl: `${origin}/book?cancelled=1&orderId=${encodeURIComponent(orderId)}`,
-      mockCheckoutUrl: `${origin}/booking/linepay-mock`,
+      confirmUrl: `${origin}/booking/linepay-confirm?orderId=${encodeURIComponent(orderId)}&token=${encodeURIComponent(checkoutToken)}`,
+      cancelUrl: `${origin}/book?cancelled=1&orderId=${encodeURIComponent(orderId)}&token=${encodeURIComponent(checkoutToken)}`,
+      mockCheckoutUrl: `${origin}/booking/linepay-mock?token=${encodeURIComponent(checkoutToken)}`,
     });
 
     await db.update(bookings).set({
@@ -161,12 +222,14 @@ export async function createDirectBooking(input: {
       bookingId,
       confirmationCode: confirmationCode(bookingId),
       orderId,
+      checkoutToken,
       transactionId: payment.transactionId,
       paymentUrl: payment.paymentUrl,
       mode: payment.mode,
       total: quote.total,
       expiresAt,
       quote,
+      roomName: room.name,
     };
   } catch (error) {
     await cancelUnpaidBooking(bookingId, 'LINE Pay 建立付款失敗');
@@ -174,69 +237,114 @@ export async function createDirectBooking(input: {
   }
 }
 
-export async function confirmDirectPayment(input: { orderId?: string; transactionId?: string }) {
-  await expireStalePendingBookings();
-  const booking = await findByOrderOrTransaction(input.orderId, input.transactionId);
-  if (!booking) {
-    throw new QuotaError('找不到此筆付款訂單');
-  }
-  if (booking.status === 'paid' || booking.paymentStatus === 'paid') {
-    const room = await getRoom(booking.roomTypeId);
-    return { ...serializePublicBooking(booking), roomName: room?.name || `房型 #${booking.roomTypeId}` };
-  }
-  if (booking.status !== 'pending_payment') {
-    throw new QuotaError('此訂單已無法完成付款');
-  }
-  if (booking.expiresAt && new Date(booking.expiresAt).getTime() < Date.now()) {
-    await cancelUnpaidBooking(booking.id, '付款逾時');
-    throw new QuotaError('付款已逾時，請重新訂房');
-  }
-
-  const transactionId = input.transactionId || booking.linePayTransactionId;
-  if (!transactionId) {
-    throw new QuotaError('缺少 LINE Pay 交易編號');
-  }
-
-  const amount = Math.round(Number(booking.totalPrice));
-  const confirmRaw = await confirmLinePayPayment(transactionId, amount);
+export async function confirmDirectPayment(input: { orderId?: string; transactionId?: string; checkoutToken?: string }) {
   const db = await getDB();
-  await db.update(bookings).set({
-    status: 'paid',
-    paymentStatus: 'paid',
-    linePayTransactionId: transactionId,
-    expiresAt: null,
-  }).where(sql`${bookings.id} = ${booking.id}`);
 
-  await db.update(paymentDetails).set({
-    paymentStatus: 'received',
-    providerTransactionId: transactionId,
-    confirmedAt: new Date(),
-    rawCallbackJson: JSON.stringify(confirmRaw),
-  }).where(sql`${paymentDetails.bookingId} = ${booking.id}`);
+  return db.transaction(async tx => {
+    const lookup = input.orderId
+      ? await tx.execute(sql`SELECT * FROM bookings WHERE linePayOrderId = ${input.orderId} FOR UPDATE`)
+      : input.transactionId
+        ? await tx.execute(sql`SELECT * FROM bookings WHERE linePayTransactionId = ${input.transactionId} FOR UPDATE`)
+        : null;
+    const lockedRows = lookup ? asRows<Booking>(lookup) : [];
+    let booking: Booking | null = lockedRows[0] || null;
+    if (!booking) {
+      booking = await findByOrderOrTransaction(input.orderId, input.transactionId);
+    }
+    if (!booking) {
+      throw new QuotaError('找不到此筆付款訂單');
+    }
 
-  const room = await getRoom(booking.roomTypeId);
-  const paidBooking = { ...booking, status: 'paid' as const, paymentStatus: 'paid' as const };
-  await pushCounterNotification({
-    eventType: 'booking_paid',
-    title: 'LINE Pay 已付款',
-    bookingId: booking.id,
-    roomTypeId: booking.roomTypeId,
-    messageText: formatBookingNotice('LINE Pay 已付款', {
-      ...paidBooking,
-      roomName: room?.name || `房型 #${booking.roomTypeId}`,
-    }),
+    if (input.checkoutToken && booking.checkoutToken && input.checkoutToken !== booking.checkoutToken) {
+      throw new QuotaError('付款確認憑證不正確');
+    }
+
+    if (booking.status === 'paid' || booking.paymentStatus === 'paid') {
+      const room = await getRoom(booking.roomTypeId);
+      return { ...serializePublicBooking(booking), roomName: room?.name || `房型 #${booking.roomTypeId}` };
+    }
+
+    if (booking.status !== 'pending_payment' && booking.status !== 'expired') {
+      throw new QuotaError('此訂單已無法完成付款');
+    }
+
+    const expired = booking.status === 'expired' || Boolean(booking.expiresAt && new Date(booking.expiresAt).getTime() < Date.now());
+    if (expired) {
+      const room = await getRoom(booking.roomTypeId);
+      if (!room) throw new QuotaError('房型不存在');
+      try {
+        await reserveQuotaInTx(
+          tx,
+          room,
+          dateFromDb(booking.checkInDate),
+          dateFromDb(booking.checkOutDate),
+          booking.quantity || 1,
+        );
+      } catch {
+        throw new QuotaError('付款已逾時且配額已滿，請重新訂房');
+      }
+    }
+
+    const transactionId = booking.linePayTransactionId;
+    if (!transactionId) {
+      throw new QuotaError('缺少 LINE Pay 交易編號');
+    }
+    if (input.transactionId && input.transactionId !== transactionId) {
+      throw new QuotaError('交易編號與訂單不符');
+    }
+    if (transactionId.startsWith('MOCK') && (isProductionRuntime() || getCheckoutMode() !== 'mock')) {
+      throw new QuotaError('正式環境不接受模擬交易');
+    }
+
+    const amount = Math.round(Number(booking.totalPrice));
+    const confirmRaw = await confirmLinePayPayment(transactionId, amount);
+
+    await tx.update(bookings).set({
+      status: 'paid',
+      paymentStatus: 'paid',
+      expiresAt: null,
+    }).where(sql`${bookings.id} = ${booking.id}`);
+
+    await tx.update(paymentDetails).set({
+      paymentStatus: 'received',
+      providerTransactionId: transactionId,
+      confirmedAt: new Date(),
+      rawCallbackJson: JSON.stringify(confirmRaw),
+    }).where(sql`${paymentDetails.bookingId} = ${booking.id}`);
+
+    const room = await getRoom(booking.roomTypeId);
+    const paidBooking = { ...booking, status: 'paid' as const, paymentStatus: 'paid' as const };
+    const roomName = room?.name || `房型 #${booking.roomTypeId}`;
+
+    await pushCounterNotification({
+      eventType: 'booking_paid',
+      title: 'LINE Pay 已付款',
+      bookingId: booking.id,
+      roomTypeId: booking.roomTypeId,
+      messageText: formatBookingNotice('LINE Pay 已付款', {
+        ...paidBooking,
+        roomName,
+      }),
+    });
+    await notifyBooking(paidBooking, roomName, 'LINE Pay 已付款');
+
+    return { ...serializePublicBooking(paidBooking), roomName };
   });
-
-  return { ...serializePublicBooking(paidBooking), roomName: room?.name || `房型 #${booking.roomTypeId}` };
 }
 
 export async function cancelUnpaidBooking(bookingId: number, reason = '取消付款') {
   const db = await getDB();
   await db.transaction(async tx => {
-    const rows = await tx.select().from(bookings).where(sql`${bookings.id} = ${bookingId}`);
+    const rows = asRows<Booking>(
+      await tx.execute(sql`SELECT * FROM bookings WHERE id = ${bookingId} FOR UPDATE`),
+    );
     const booking = rows[0];
     if (!booking) return;
-    if (booking.status !== 'pending_payment' && booking.status !== 'pending') return;
+    if (
+      booking.status !== 'pending_payment'
+      && booking.status !== 'pending'
+      && booking.status !== 'pending_confirmation'
+    ) return;
     await releaseQuotaInTx(
       tx,
       booking.roomTypeId,
@@ -253,9 +361,12 @@ export async function cancelUnpaidBooking(bookingId: number, reason = '取消付
   return { success: true, reason };
 }
 
-export async function cancelCheckoutByOrder(orderId: string) {
+export async function cancelCheckoutByOrder(orderId: string, checkoutToken?: string) {
   const booking = await findByOrderOrTransaction(orderId);
   if (!booking) throw new QuotaError('找不到此筆訂單');
+  if (!checkoutToken || !booking.checkoutToken || checkoutToken !== booking.checkoutToken) {
+    throw new QuotaError('取消付款需要有效的結帳憑證');
+  }
   if (booking.status === 'paid') throw new QuotaError('已付款訂單請由櫃檯辦理退款');
   await cancelUnpaidBooking(booking.id, '旅客取消付款');
   return { success: true };
@@ -312,6 +423,16 @@ export async function refundPaidBooking(bookingId: number) {
   return { success: true, mode: getLinePayMode() };
 }
 
+function holdsQuota(status: string | null | undefined): boolean {
+  return status === 'pending_payment'
+    || status === 'pending'
+    || status === 'pending_confirmation'
+    || status === 'confirmed'
+    || status === 'cash_on_site'
+    || status === 'paid'
+    || status === 'completed';
+}
+
 export async function adminCancelBooking(bookingId: number) {
   const booking = await getBookingRecord(bookingId);
   if (!booking) throw new QuotaError('找不到此訂單');
@@ -324,7 +445,7 @@ export async function adminCancelBooking(bookingId: number) {
 
   const db = await getDB();
   await db.transaction(async tx => {
-    if (booking.status === 'pending_payment' || booking.status === 'confirmed' || booking.status === 'cash_on_site') {
+    if (holdsQuota(booking.status) && booking.status !== 'paid') {
       await releaseQuotaInTx(
         tx,
         booking.roomTypeId,
@@ -353,13 +474,94 @@ export async function adminCancelBooking(bookingId: number) {
   return { success: true };
 }
 
+export async function adminConfirmBooking(bookingId: number) {
+  const booking = await getBookingRecord(bookingId);
+  if (!booking) throw new QuotaError('找不到此訂單');
+  if (booking.status === 'confirmed' || booking.status === 'paid') {
+    return { success: true, alreadyConfirmed: true };
+  }
+  if (booking.status !== 'pending' && booking.status !== 'pending_confirmation' && booking.status !== 'pending_payment') {
+    throw new QuotaError('此訂單目前無法確認');
+  }
+  const db = await getDB();
+  await db.update(bookings).set({ status: 'confirmed' }).where(sql`${bookings.id} = ${bookingId}`);
+  return { success: true };
+}
+
+export async function adminMarkPaid(bookingId: number) {
+  const booking = await getBookingRecord(bookingId);
+  if (!booking) throw new QuotaError('找不到此訂單');
+  if (booking.status === 'paid' || booking.paymentStatus === 'paid') {
+    return { success: true, alreadyPaid: true };
+  }
+  if (booking.status === 'cancelled' || booking.status === 'expired' || booking.status === 'refunded') {
+    throw new QuotaError('已取消或逾期訂單無法標記已付款');
+  }
+
+  const db = await getDB();
+  if (!holdsQuota(booking.status)) {
+    const room = await getRoom(booking.roomTypeId);
+    if (!room) throw new QuotaError('房型不存在');
+    await db.transaction(async tx => {
+      await reserveQuotaInTx(
+        tx,
+        room,
+        dateFromDb(booking.checkInDate),
+        dateFromDb(booking.checkOutDate),
+        booking.quantity || 1,
+      );
+      await tx.update(bookings).set({
+        status: 'paid',
+        paymentStatus: 'paid',
+        expiresAt: null,
+      }).where(sql`${bookings.id} = ${bookingId}`);
+    });
+  } else {
+    await db.update(bookings).set({
+      status: 'paid',
+      paymentStatus: 'paid',
+      expiresAt: null,
+    }).where(sql`${bookings.id} = ${bookingId}`);
+  }
+
+  const room = await getRoom(booking.roomTypeId);
+  const paid = { ...booking, status: 'paid' as const, paymentStatus: 'paid' as const };
+  await notifyBooking(paid, room?.name || `房型 #${booking.roomTypeId}`, '已標記付款');
+  return { success: true };
+}
+
+export async function adminDeleteBooking(bookingId: number) {
+  await adminCancelBooking(bookingId);
+  return { success: true, id: bookingId };
+}
+
+export async function adminUpdateBookingStatus(bookingId: number, status: string) {
+  if (status === 'cancelled') {
+    return adminCancelBooking(bookingId);
+  }
+  if (status === 'paid') {
+    return adminMarkPaid(bookingId);
+  }
+  if (status === 'confirmed') {
+    return adminConfirmBooking(bookingId);
+  }
+  const booking = await getBookingRecord(bookingId);
+  if (!booking) throw new QuotaError('找不到此訂單');
+  const db = await getDB();
+  if (status === 'completed') {
+    await db.update(bookings).set({ status: 'completed' }).where(sql`${bookings.id} = ${bookingId}`);
+    return { success: true };
+  }
+  throw new QuotaError('不支援的訂單狀態');
+}
+
 export function serializePublicBooking(booking: Booking) {
   return {
     id: booking.id,
     confirmationCode: booking.confirmationCode || confirmationCode(booking.id),
     roomTypeId: booking.roomTypeId,
     guestName: booking.guestName,
-    guestPhone: booking.guestPhone,
+    guestPhone: maskPhone(booking.guestPhone),
     checkInDate: dateFromDb(booking.checkInDate),
     checkOutDate: dateFromDb(booking.checkOutDate),
     arrivalTime: booking.arrivalTime,
@@ -367,15 +569,17 @@ export function serializePublicBooking(booking: Booking) {
     totalPrice: booking.totalPrice,
     status: booking.status,
     paymentStatus: booking.paymentStatus,
-    specialRequests: booking.specialRequests,
+    specialRequests: null,
     linePayOrderId: booking.linePayOrderId,
-    linePayTransactionId: booking.linePayTransactionId,
   };
 }
 
-export async function getPublicConfirmation(orderId?: string, transactionId?: string) {
+export async function getPublicConfirmation(orderId?: string, transactionId?: string, checkoutToken?: string) {
   const booking = await findByOrderOrTransaction(orderId, transactionId);
   if (!booking) return null;
+  if (checkoutToken && booking.checkoutToken && checkoutToken !== booking.checkoutToken) {
+    return null;
+  }
   const room = await getRoom(booking.roomTypeId);
   return {
     ...serializePublicBooking(booking),
