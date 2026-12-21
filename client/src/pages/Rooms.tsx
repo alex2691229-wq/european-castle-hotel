@@ -183,7 +183,7 @@ export default function Rooms() {
                             查看詳情
                           </Button>
                         </Link>
-                        <Link href={`/booking?roomId=${room.id}`}>
+                        <Link href={`/book?roomId=${room.id}`}>
                           <Button className="bg-primary text-primary-foreground hover:bg-primary/90">
                             立即訂房
                           </Button>

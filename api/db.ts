@@ -106,10 +106,12 @@ async function initializeDatabase(): Promise<MySql2Database> {
           user,
           password,
           database,
-          ssl: {
-            minVersion: 'TLSv1.2',
-            rejectUnauthorized: false,
-          },
+          ssl: (host === 'localhost' || host === '127.0.0.1' || url.searchParams.get('ssl') === 'false')
+            ? undefined
+            : {
+                minVersion: 'TLSv1.2',
+                rejectUnauthorized: false,
+              },
           connectTimeout: 20000, // 20 seconds for Vercel cold start
           enableKeepAlive: true,
           waitForConnections: true,
@@ -125,7 +127,9 @@ async function initializeDatabase(): Promise<MySql2Database> {
 
       console.log('[Database] Creating connection pool with config:', {
         connectTimeout: connectionConfig.connectTimeout,
-        ssl: { minVersion: connectionConfig.ssl.minVersion, rejectUnauthorized: connectionConfig.ssl.rejectUnauthorized },
+        ssl: connectionConfig.ssl
+          ? { minVersion: connectionConfig.ssl.minVersion, rejectUnauthorized: connectionConfig.ssl.rejectUnauthorized }
+          : false,
         enableKeepAlive: connectionConfig.enableKeepAlive,
       });
 

@@ -281,7 +281,7 @@ export default function RoomDetail() {
                   )}
                 </div>
 
-                <Link href="/booking">
+                <Link href="/book">
                   <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90 text-lg py-6 mb-3">
                     立即訂房
                   </Button>
@@ -305,7 +305,7 @@ export default function RoomDetail() {
                 onDateSelect={(date) => {
                   console.log('選擇的日期:', date);
                   // 滾動到訂房表單
-                  const bookingButton = document.querySelector('a[href="/booking"]');
+                  const bookingButton = document.querySelector('a[href="/book"]');
                   if (bookingButton) {
                     bookingButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }

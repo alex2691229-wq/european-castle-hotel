@@ -104,6 +104,16 @@ export default function BookingManagementOptimized() {
       },
     });
 
+  const refundMutation = trpc.bookings.refund.useMutation({
+    onSuccess: async () => {
+      await utils.bookings.list.invalidate();
+      toast.success("已退款並釋放配額");
+    },
+    onError: (error) => {
+      toast.error(error.message || "退款失敗");
+    },
+  });
+
   const confirmBankTransferMutation =
     trpc.bookings.confirmBankTransfer.useMutation({
       onSuccess: async () => {
@@ -685,6 +695,22 @@ export default function BookingManagementOptimized() {
                         }}
                       >
                         ✓ 確認銀行轉帳
+                      </Button>
+                    )}
+
+                    {(booking.status === "paid" ||
+                      booking.status === "cash_on_site") && (
+                      <Button
+                        size="sm"
+                        className="bg-amber-700 hover:bg-amber-800 text-white"
+                        onClick={() => {
+                          if (confirm("確定要退款並釋放線上配額嗎？")) {
+                            refundMutation.mutate({ id: booking.id });
+                          }
+                        }}
+                        disabled={refundMutation.isPending}
+                      >
+                        退款並釋放配額
                       </Button>
                     )}
 

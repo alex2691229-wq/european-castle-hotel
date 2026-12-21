@@ -191,6 +191,18 @@ export default function Dashboard() {
             >
               🛏️ 管理房型
             </button>
+            <button 
+              onClick={() => window.location.href = '/admin/availability'}
+              className="w-full text-left px-3 py-2 bg-slate-700 text-[#C8A464] rounded hover:bg-slate-600 transition"
+            >
+              📅 配額日曆
+            </button>
+            <button 
+              onClick={() => window.location.href = '/admin/quick-close'}
+              className="w-full text-left px-3 py-2 bg-slate-700 text-red-300 rounded hover:bg-slate-600 transition"
+            >
+              🛑 櫃檯快速關房
+            </button>
           </div>
         </div>
       </div>

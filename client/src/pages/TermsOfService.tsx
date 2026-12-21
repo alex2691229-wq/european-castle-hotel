@@ -61,7 +61,7 @@ export default function TermsOfService() {
                     2.2 入住和退房時間
                   </h3>
                   <p>
-                    標準入住時間為下午 3:00，退房時間為上午 11:00。如需提前入住或延遲退房，請提前聯繫飯店。
+                    過夜住宿入住時間為當日 18:00 以後，退房時間為翌日 12:00 以前。如需提前入住或延遲退房，請提前聯繫櫃檯。
                   </p>
                 </div>
                 <div>
@@ -88,7 +88,7 @@ export default function TermsOfService() {
                     3.1 免費取消
                   </h3>
                   <p>
-                    大多數訂房可在入住前 7 天內免費取消。具體取消政策因房型和預訂時間而異。
+                    依交通部觀光署個別旅客訂房定型化契約參考標準：入住日 14 日前取消退還 100%；10–13 日前 70%；7–9 日前 50%；4–6 日前 40%；2–3 日前 30%；1 日前 20%；當日取消或未入住得不退費。實際退款由櫃檯依訂單辦理。
                   </p>
                 </div>
                 <div>
@@ -267,8 +267,20 @@ export default function TermsOfService() {
                   castle6359577@gmail.com
                 </p>
                 <p>
+                  <span className="font-semibold">商家名稱：</span>{" "}
+                  歐堡商務汽車旅館
+                </p>
+                <p>
+                  <span className="font-semibold">統一編號：</span>{" "}
+                  16879258
+                </p>
+                <p>
                   <span className="font-semibold">地址：</span>{" "}
                   730 台南市新營區長榮路一段 41 號
+                </p>
+                <p>
+                  <span className="font-semibold">官方 LINE：</span>{" "}
+                  @526vqbky
                 </p>
               </div>
             </CardContent>

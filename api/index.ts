@@ -6,6 +6,7 @@ import { appRouter } from './routers.js';
 import { createContext } from './_core/context.js';
 import { seedAdminAccount } from './seed-admin.js';
 import uploadHandler from './upload.js';
+import { ensureQuotaHubSchema } from './hub/schema-ensure.js';
 
 const BLOCKED_API_PATHS = ['/api/debug-seed', '/api/init-admin', '/api/migrate', '/api/seed-admin'];
 
@@ -31,6 +32,9 @@ async function ensureSeeding() {
       }),
       seedNewsIfEmpty().catch(error => {
         console.error('[Startup] Failed to seed news:', error instanceof Error ? error.message : 'unknown error');
+      }),
+      ensureQuotaHubSchema().catch(error => {
+        console.error('[Startup] Failed to ensure quota hub schema:', error instanceof Error ? error.message : 'unknown error');
       }),
     ]).then(() => {});
   }

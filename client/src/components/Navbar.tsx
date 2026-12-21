@@ -85,7 +85,7 @@ export default function Navbar() {
           <Link href="/booking-tracking" className="text-[#d4af37] border border-[#d4af37] px-2 py-1 md:px-4 md:py-2 rounded-md font-bold text-xs md:text-sm hover:bg-[#d4af37]/10 transition-colors">
             查詢訂單
           </Link>
-          <Link href="/booking" className="bg-[#d4af37] text-black px-2 py-1 md:px-5 md:py-2 rounded-md font-bold text-xs md:text-sm hover:bg-[#d4af37]/90 transition-colors">
+          <Link href="/book" className="bg-[#d4af37] text-black px-2 py-1 md:px-5 md:py-2 rounded-md font-bold text-xs md:text-sm hover:bg-[#d4af37]/90 transition-colors">
             立即訂房
           </Link>
         </div>
@@ -116,7 +116,7 @@ export default function Navbar() {
           <Link href="/booking-tracking" onClick={closeMobile} className="block w-full text-[#d4af37] py-3">
             查詢訂單
           </Link>
-          <Link href="/booking" onClick={closeMobile} className="block w-full bg-[#d4af37] text-black text-center font-bold py-3 rounded-md">
+          <Link href="/book" onClick={closeMobile} className="block w-full bg-[#d4af37] text-black text-center font-bold py-3 rounded-md">
             立即訂房
           </Link>
           {authPending ? (

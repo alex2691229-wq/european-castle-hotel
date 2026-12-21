@@ -156,7 +156,7 @@ export default function Home() {
               <div className="flex gap-4 justify-center pt-6">
                 {/* 修正：移除內層 <a>，將樣式直接寫在 Link 上 */}
                 <Link 
-                  href="/booking" 
+                  href="/book" 
                   className="px-8 py-3 border-2 border-white text-white font-bold hover:bg-white/10 transition-all rounded shadow-gold hover:shadow-gold"
                 >
                   立即訂房
@@ -444,7 +444,7 @@ export default function Home() {
             立即預訂您的房間，體驗歐堡商務汽車旅館的獨特魅力
           </p>
           <button
-            onClick={() => window.location.href = '/booking'}
+            onClick={() => window.location.href = '/book'}
             className="px-12 py-4 bg-gold text-white font-bold text-lg hover:bg-gold/90 transition-colors rounded"
           >
             立即訂房

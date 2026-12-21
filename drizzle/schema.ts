@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, boolean } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, decimal, boolean, uniqueIndex } from "drizzle-orm/mysql-core";
 
 /**
  * Core user table backing auth flow.
@@ -62,7 +62,17 @@ export const bookings = mysqlTable("bookings", {
   numberOfGuests: int("numberOfGuests").notNull().default(2),
   totalPrice: decimal("totalPrice", { precision: 10, scale: 2 }).notNull(),
   specialRequests: text("specialRequests"),
-  status: mysqlEnum("status", ["pending", "confirmed", "pending_payment", "paid", "cash_on_site", "completed", "cancelled"]).default("pending").notNull(),
+  status: mysqlEnum("status", ["pending", "confirmed", "pending_payment", "paid", "cash_on_site", "completed", "cancelled", "refunded", "expired"]).default("pending").notNull(),
+  paymentStatus: mysqlEnum("paymentStatus", ["pending_payment", "paid", "cancelled", "refunded", "expired"]).default("pending_payment"),
+  bookingMode: mysqlEnum("bookingMode", ["overnight", "rest"]).default("overnight").notNull(),
+  restHours: int("restHours"),
+  source: mysqlEnum("source", ["website", "line", "ota", "manual"]).default("website").notNull(),
+  arrivalTime: varchar("arrivalTime", { length: 32 }),
+  quantity: int("quantity").default(1).notNull(),
+  confirmationCode: varchar("confirmationCode", { length: 32 }),
+  linePayTransactionId: varchar("linePayTransactionId", { length: 64 }),
+  linePayOrderId: varchar("linePayOrderId", { length: 64 }),
+  expiresAt: timestamp("expiresAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -141,9 +151,12 @@ export const roomAvailability = mysqlTable("room_availability", {
   weekendPrice: decimal("weekendPrice", { precision: 10, scale: 2 }), // override price for this date (weekend)
   isHolidayOverride: boolean("isHolidayOverride"), // null = auto-detect, true = force holiday, false = force weekday
   reason: varchar("reason", { length: 200 }), // optional reason for unavailability
+  updatedBy: varchar("updatedBy", { length: 64 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (table) => [
+  uniqueIndex("room_availability_room_date_uidx").on(table.roomTypeId, table.date),
+]);
 
 export type RoomAvailability = typeof roomAvailability.$inferSelect;
 export type InsertRoomAvailability = typeof roomAvailability.$inferInsert;
@@ -190,10 +203,13 @@ export type InsertFeaturedService = typeof featuredServices.$inferInsert;
 export const paymentDetails = mysqlTable("payment_details", {
   id: int("id").autoincrement().primaryKey(),
   bookingId: int("bookingId").notNull(),
-  paymentMethod: mysqlEnum("paymentMethod", ["bank_transfer", "credit_card", "ecpay", "cash_on_site"]).default("bank_transfer").notNull(),
+  paymentMethod: mysqlEnum("paymentMethod", ["bank_transfer", "credit_card", "ecpay", "cash_on_site", "line_pay"]).default("bank_transfer").notNull(),
   paymentStatus: mysqlEnum("paymentStatus", ["pending", "received", "failed", "refunded"]).default("pending").notNull(),
   amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
   currency: varchar("currency", { length: 3 }).default("TWD").notNull(),
+  providerTransactionId: varchar("providerTransactionId", { length: 64 }),
+  providerOrderId: varchar("providerOrderId", { length: 64 }),
+  rawCallbackJson: text("rawCallbackJson"),
   // Bank transfer specific fields
   bankName: varchar("bankName", { length: 100 }),
   bankCode: varchar("bankCode", { length: 10 }),
@@ -212,3 +228,22 @@ export const paymentDetails = mysqlTable("payment_details", {
 
 export type PaymentDetail = typeof paymentDetails.$inferSelect;
 export type InsertPaymentDetail = typeof paymentDetails.$inferInsert;
+
+/**
+ * Counter notification attempt log (LINE Messaging API or simulated preview)
+ */
+export const notificationLogs = mysqlTable("notification_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  eventType: varchar("eventType", { length: 64 }).notNull(),
+  bookingId: int("bookingId"),
+  roomTypeId: int("roomTypeId"),
+  targetDate: varchar("targetDate", { length: 16 }),
+  payload: text("payload").notNull(),
+  messageText: text("messageText").notNull(),
+  status: mysqlEnum("status", ["sent", "simulated", "failed"]).notNull(),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type NotificationLog = typeof notificationLogs.$inferSelect;
+export type InsertNotificationLog = typeof notificationLogs.$inferInsert;

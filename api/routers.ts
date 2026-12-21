@@ -14,6 +14,16 @@ import {
 } from './_core/rate-limit.js';
 import { nanoid } from 'nanoid';
 import { v2 as cloudinary } from 'cloudinary';
+import { ensureQuotaHubSchema } from './hub/schema-ensure.js';
+import { createDirectBooking, confirmDirectPayment, cancelCheckoutByOrder, refundPaidBooking, adminCancelBooking, getPublicConfirmation } from './hub/booking-service.js';
+import { quoteStay, getAvailabilityMatrix, upsertAvailabilityCells, expireStalePendingBookings, QuotaError } from './hub/quota-engine.js';
+import { loadOubaoDefaultRoomTypes } from './hub/seed-defaults.js';
+import { getLinePayMode } from './hub/line-pay.js';
+import { formatQuotaNotice, listNotificationLogs, pushCounterNotification } from './hub/line-notify.js';
+import { addDays, taipeiToday, taipeiTomorrow } from './hub/dates.js';
+import { getDB } from './db.js';
+import { roomTypes } from '../drizzle/schema.js';
+import { sql } from 'drizzle-orm';
 
 const adminProcedure = sharedAdminProcedure;
 
@@ -25,9 +35,26 @@ const bookingCreateSchema = z.object({
   checkInDate: z.string().min(1),
   checkOutDate: z.string().min(1),
   numberOfGuests: z.coerce.number().int().min(1).max(20).optional(),
+  quantity: z.coerce.number().int().min(1).max(6).optional(),
+  arrivalTime: z.string().trim().max(32).optional(),
+  bookingMode: z.enum(['overnight', 'rest']).optional(),
+  restHours: z.coerce.number().int().min(1).max(12).optional(),
   totalPrice: z.union([z.string(), z.number()]).optional(),
   specialRequests: z.string().max(2000).optional(),
 });
+
+function hubError(error: unknown, fallback: string): never {
+  if (error instanceof QuotaError) {
+    throw new TRPCError({ code: 'CONFLICT', message: error.message });
+  }
+  if (error instanceof TRPCError) throw error;
+  console.error('[Hub]', error instanceof Error ? error.message : 'unknown error');
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: fallback });
+}
+
+async function readyHub() {
+  await ensureQuotaHubSchema();
+}
 
 const bookingIdSchema = z.object({
   id: z.coerce.number().int().positive().optional(),
@@ -412,6 +439,8 @@ export const appRouter = router({
       .query(async () => {
         console.log('[Bookings] Fetching bookings...');
         try {
+          await readyHub();
+          await expireStalePendingBookings();
           const bookingsList = await db.getAllBookings();
           console.log('[Bookings] Retrieved', bookingsList.length, 'bookings');
           return bookingsList;
@@ -423,57 +452,95 @@ export const appRouter = router({
 
     create: publicProcedure
       .input(bookingCreateSchema)
-      .mutation(async ({ input }) => {
-        console.log('[Bookings] Creating booking request', {
-          roomTypeId: input.roomTypeId,
-          hasEmail: Boolean(input.guestEmail),
-        });
-
-        const checkInDate = new Date(input.checkInDate);
-        const checkOutDate = new Date(input.checkOutDate);
-
-        if (isNaN(checkInDate.getTime()) || isNaN(checkOutDate.getTime())) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '入住或退房日期格式不正確' });
-        }
-
-        if (checkOutDate <= checkInDate) {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '退房日期必須晚於入住日期' });
-        }
-
+      .mutation(async ({ input, ctx }) => {
         try {
-          const bookingId = await db.createBooking({
+          await readyHub();
+          return await createDirectBooking({
             roomTypeId: input.roomTypeId,
             guestName: input.guestName,
             guestEmail: input.guestEmail || undefined,
             guestPhone: input.guestPhone,
-            checkInDate: checkInDate,
-            checkOutDate: checkOutDate,
-            numberOfGuests: input.numberOfGuests || 2,
-            totalPrice: String(input.totalPrice ?? 0),
-            specialRequests: input.specialRequests || undefined,
-            status: 'pending',
-          });
-
-          console.log('[Bookings] Booking request stored with ID:', bookingId);
-
-          return {
-            id: bookingId,
-            status: 'pending',
-            roomTypeId: input.roomTypeId,
             checkInDate: input.checkInDate,
             checkOutDate: input.checkOutDate,
-            totalPrice: String(input.totalPrice ?? 0),
-            createdAt: new Date(),
-            confirmed: false,
-            paid: false,
-            message: '已收到訂房需求，但尚未完成確認或付款。請透過官方 LINE 或電話與櫃檯確認。',
-          };
-        } catch (error) {
-          console.error('[Bookings] Error creating booking:', error instanceof Error ? error.message : 'unknown error');
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: '訂房資料寫入失敗，訂單尚未成立。請稍後再試，或透過官方 LINE / 電話與櫃檯聯繫。',
+            numberOfGuests: input.numberOfGuests,
+            quantity: input.quantity,
+            arrivalTime: input.arrivalTime,
+            specialRequests: input.specialRequests,
+            bookingMode: input.bookingMode || 'overnight',
+            restHours: input.restHours,
+            req: ctx.req,
           });
+        } catch (error) {
+          hubError(error, '訂房資料寫入失敗，訂單尚未成立。請稍後再試，或透過官方 LINE / 電話與櫃檯聯繫。');
+        }
+      }),
+
+    quote: publicProcedure
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        checkInDate: z.string().min(1),
+        checkOutDate: z.string().min(1),
+        quantity: z.coerce.number().int().min(1).max(6).optional(),
+      }))
+      .query(async ({ input }) => {
+        try {
+          await readyHub();
+          return await quoteStay(input.roomTypeId, input.checkInDate, input.checkOutDate, input.quantity || 1);
+        } catch (error) {
+          hubError(error, '無法計算房價與剩餘配額');
+        }
+      }),
+
+    paymentMode: publicProcedure
+      .input(z.void().optional())
+      .query(() => ({
+        mode: getLinePayMode(),
+        mock: getLinePayMode() === 'mock',
+      })),
+
+    confirmLinePay: publicProcedure
+      .input(z.object({
+        orderId: z.string().optional(),
+        transactionId: z.string().optional(),
+      }))
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await confirmDirectPayment(input);
+        } catch (error) {
+          hubError(error, '付款確認失敗');
+        }
+      }),
+
+    cancelCheckout: publicProcedure
+      .input(z.object({ orderId: z.string().min(1) }))
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await cancelCheckoutByOrder(input.orderId);
+        } catch (error) {
+          hubError(error, '取消付款失敗');
+        }
+      }),
+
+    getConfirmation: publicProcedure
+      .input(z.object({
+        orderId: z.string().optional(),
+        transactionId: z.string().optional(),
+      }))
+      .query(async ({ input }) => {
+        await readyHub();
+        return await getPublicConfirmation(input.orderId, input.transactionId);
+      }),
+
+    refund: adminProcedure
+      .input(bookingIdSchema)
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await refundPaidBooking(resolveBookingId(input));
+        } catch (error) {
+          hubError(error, '退款並釋放配額失敗');
         }
       }),
 
@@ -559,14 +626,11 @@ export const appRouter = router({
       .input(bookingIdSchema)
       .mutation(async ({ input }) => {
         const bookingId = resolveBookingId(input);
-        console.log('[Bookings] Admin cancelling booking:', bookingId);
         try {
-          await db.updateBooking(bookingId, { status: 'cancelled' });
-          console.log('[Bookings] Booking cancelled successfully');
-          return { success: true, id: bookingId };
+          await readyHub();
+          return await adminCancelBooking(bookingId);
         } catch (error) {
-          console.error('[Bookings] Error cancelling booking:', error instanceof Error ? error.message : 'unknown error');
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '取消預訂失敗' });
+          hubError(error, '取消預訂失敗');
         }
       }),
 
@@ -610,43 +674,271 @@ export const appRouter = router({
         roomTypeId: z.coerce.number().int().positive().optional(),
         checkInDate: z.string().optional(),
         checkOutDate: z.string().optional(),
+        quantity: z.coerce.number().int().min(1).max(6).optional(),
       }).optional())
-      .query(async () => {
-        return {
-          available: false,
-          guaranteed: false,
-          message: '線上系統目前無法即時確認空房，請透過官方 LINE 或電話向櫃檯確認房況。',
-        };
+      .query(async ({ input }) => {
+        if (!input?.roomTypeId || !input.checkInDate || !input.checkOutDate) {
+          return { available: false, remaining: 0, bookable: false };
+        }
+        try {
+          await readyHub();
+          const quote = await quoteStay(input.roomTypeId, input.checkInDate, input.checkOutDate, input.quantity || 1);
+          return {
+            available: quote.bookable,
+            guaranteed: quote.bookable,
+            remaining: quote.remaining,
+            bookable: quote.bookable,
+            total: quote.total,
+            nightly: quote.nightly,
+            message: quote.bookable ? `剩餘 ${quote.remaining} 間` : '所選日期線上配額不足或已關房',
+          };
+        } catch (error) {
+          console.error('[Availability] check failed:', error instanceof Error ? error.message : 'unknown error');
+          return {
+            available: false,
+            guaranteed: false,
+            remaining: 0,
+            bookable: false,
+            message: '目前無法確認線上配額，請稍後再試或與櫃檯聯繫。',
+          };
+        }
+      }),
+
+    quoteStay: publicProcedure
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        checkInDate: z.string(),
+        checkOutDate: z.string(),
+        quantity: z.coerce.number().int().min(1).max(6).optional(),
+      }))
+      .query(async ({ input }) => {
+        await readyHub();
+        return quoteStay(input.roomTypeId, input.checkInDate, input.checkOutDate, input.quantity || 1);
       }),
 
     getUnavailableDates: publicProcedure
-      .input(z.any())
-      .query(async () => {
-        return [];
+      .input(z.object({ roomTypeId: z.coerce.number().int().positive() }))
+      .query(async ({ input }) => {
+        await readyHub();
+        await expireStalePendingBookings();
+        const start = taipeiToday();
+        const end = addDays(start, 90);
+        const matrix = await getAvailabilityMatrix(start, end);
+        const room = matrix.find(item => item.roomTypeId === input.roomTypeId);
+        return (room?.dates || [])
+          .filter(cell => !cell.isAvailable || cell.remaining <= 0)
+          .map(cell => cell.date);
       }),
 
     getByRoomAndDateRange: publicProcedure
-      .input(z.any())
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        startDate: z.union([z.date(), z.string()]),
+        endDate: z.union([z.date(), z.string()]),
+      }))
+      .query(async ({ input }) => {
+        await readyHub();
+        const start = typeof input.startDate === 'string' ? input.startDate.slice(0, 10) : input.startDate.toISOString().slice(0, 10);
+        const end = typeof input.endDate === 'string' ? input.endDate.slice(0, 10) : input.endDate.toISOString().slice(0, 10);
+        const matrix = await getAvailabilityMatrix(start, end);
+        return matrix.find(item => item.roomTypeId === input.roomTypeId)?.dates || [];
+      }),
+
+    getCalendar: adminProcedure
+      .input(z.object({
+        startDate: z.string(),
+        days: z.coerce.number().int().min(7).max(42).optional(),
+      }))
+      .query(async ({ input }) => {
+        await readyHub();
+        const days = input.days || 7;
+        const endDate = addDays(input.startDate, days - 1);
+        return {
+          startDate: input.startDate,
+          endDate,
+          rooms: await getAvailabilityMatrix(input.startDate, endDate),
+        };
+      }),
+
+    getQuickClose: adminProcedure
+      .input(z.void().optional())
       .query(async () => {
-        return [];
+        await readyHub();
+        const today = taipeiToday();
+        const tomorrow = taipeiTomorrow();
+        const matrix = await getAvailabilityMatrix(today, tomorrow);
+        const dbConn = await getDB();
+        const rooms = await dbConn.select().from(roomTypes);
+        return {
+          today,
+          tomorrow,
+          rooms: rooms.map(room => {
+            const row = matrix.find(item => item.roomTypeId === room.id);
+            const todayCell = row?.dates.find(cell => cell.date === today);
+            const tomorrowCell = row?.dates.find(cell => cell.date === tomorrow);
+            return {
+              roomTypeId: room.id,
+              roomName: room.name,
+              today: {
+                remaining: todayCell?.remaining ?? room.maxSalesQuantity,
+                maxSalesQuantity: todayCell?.maxSalesQuantity ?? room.maxSalesQuantity,
+                isAvailable: todayCell?.isAvailable ?? true,
+              },
+              tomorrow: {
+                remaining: tomorrowCell?.remaining ?? room.maxSalesQuantity,
+                maxSalesQuantity: tomorrowCell?.maxSalesQuantity ?? room.maxSalesQuantity,
+                isAvailable: tomorrowCell?.isAvailable ?? true,
+              },
+            };
+          }),
+        };
+      }),
+
+    batchUpdate: adminProcedure
+      .input(z.object({
+        roomTypeIds: z.array(z.coerce.number().int().positive()).min(1),
+        dates: z.array(z.string()).min(1),
+        maxSalesQuantity: z.coerce.number().int().min(0).max(50).optional(),
+        weekdayPrice: z.coerce.number().min(0).optional(),
+        weekendPrice: z.coerce.number().min(0).optional(),
+        isHolidayOverride: z.boolean().nullable().optional(),
+        isAvailable: z.boolean().optional(),
+        reason: z.string().max(200).optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await readyHub();
+        await upsertAvailabilityCells({
+          ...input,
+          updatedBy: ctx.user?.username || 'admin',
+        });
+        return { success: true };
       }),
 
     setAvailability: adminProcedure
-      .input(z.any())
-      .mutation(async () => {
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        dates: z.array(z.union([z.date(), z.string()])),
+        isAvailable: z.boolean(),
+        reason: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await readyHub();
+        await upsertAvailabilityCells({
+          roomTypeIds: [input.roomTypeId],
+          dates: input.dates.map(value => typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10)),
+          isAvailable: input.isAvailable,
+          reason: input.reason,
+          updatedBy: ctx.user?.username || 'admin',
+        });
         return { success: true };
       }),
 
     updateDynamicPrice: adminProcedure
-      .input(z.any())
-      .mutation(async () => {
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        date: z.union([z.date(), z.string()]),
+        weekdayPrice: z.coerce.number().positive().optional(),
+        weekendPrice: z.coerce.number().positive().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await readyHub();
+        const date = typeof input.date === 'string' ? input.date.slice(0, 10) : input.date.toISOString().slice(0, 10);
+        await upsertAvailabilityCells({
+          roomTypeIds: [input.roomTypeId],
+          dates: [date],
+          weekdayPrice: input.weekdayPrice,
+          weekendPrice: input.weekendPrice,
+          updatedBy: ctx.user?.username || 'admin',
+        });
         return { success: true };
       }),
 
     updateMaxSalesQuantity: adminProcedure
-      .input(z.any())
-      .mutation(async () => {
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        date: z.union([z.date(), z.string()]),
+        maxSalesQuantity: z.coerce.number().int().min(0).max(50),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await readyHub();
+        const date = typeof input.date === 'string' ? input.date.slice(0, 10) : input.date.toISOString().slice(0, 10);
+        await upsertAvailabilityCells({
+          roomTypeIds: [input.roomTypeId],
+          dates: [date],
+          maxSalesQuantity: input.maxSalesQuantity,
+          updatedBy: ctx.user?.username || 'admin',
+        });
         return { success: true };
+      }),
+
+    quickToggle: adminProcedure
+      .input(z.object({
+        roomTypeId: z.coerce.number().int().positive(),
+        date: z.string(),
+        close: z.boolean(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        await readyHub();
+        const dbConn = await getDB();
+        const rooms = await dbConn.select().from(roomTypes).where(sql`${roomTypes.id} = ${input.roomTypeId}`);
+        const room = rooms[0];
+        if (!room) throw new TRPCError({ code: 'NOT_FOUND', message: '房型不存在' });
+        await upsertAvailabilityCells({
+          roomTypeIds: [input.roomTypeId],
+          dates: [input.date],
+          isAvailable: !input.close,
+          reason: input.close ? '現場滿房' : '恢復開房',
+          updatedBy: ctx.user?.username || 'counter',
+        });
+        await pushCounterNotification({
+          eventType: input.close ? 'quick_close' : 'quick_reopen',
+          title: '櫃檯開關房',
+          roomTypeId: input.roomTypeId,
+          targetDate: input.date,
+          messageText: formatQuotaNotice('櫃檯開關房', room.name, input.date, input.close ? '現場滿房' : '恢復開房'),
+        });
+        return { success: true };
+      }),
+
+    closeAllToday: adminProcedure
+      .input(z.object({ confirm: z.literal(true) }))
+      .mutation(async ({ ctx }) => {
+        await readyHub();
+        const today = taipeiToday();
+        const dbConn = await getDB();
+        const rooms = await dbConn.select().from(roomTypes);
+        await upsertAvailabilityCells({
+          roomTypeIds: rooms.map(room => room.id),
+          dates: [today],
+          isAvailable: false,
+          reason: '現場滿房',
+          updatedBy: ctx.user?.username || 'counter',
+        });
+        await pushCounterNotification({
+          eventType: 'close_all_today',
+          title: '櫃檯開關房',
+          targetDate: today,
+          messageText: formatQuotaNotice('櫃檯開關房', '全館', today, '全館今日一鍵滿房'),
+        });
+        return { success: true, date: today };
+      }),
+  }),
+
+  roomDefaults: router({
+    loadOubaoDefaults: adminProcedure
+      .input(z.void().optional())
+      .mutation(async () => {
+        await readyHub();
+        return loadOubaoDefaultRoomTypes();
+      }),
+  }),
+
+  notifications: router({
+    list: adminProcedure
+      .input(z.object({ limit: z.coerce.number().int().min(1).max(200).optional() }).optional())
+      .query(async ({ input }) => {
+        await readyHub();
+        return listNotificationLogs(input?.limit || 50);
       }),
   }),
 
