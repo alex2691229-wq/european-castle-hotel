@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { MessageCircle, X, Send, Loader2 } from "lucide-react";
+import { HOTEL_LINE_ID, HOTEL_LINE_URL, HOTEL_PHONE, HOTEL_PHONE_TEL } from "@/lib/hotel-contact";
 
 type Message = {
   id: string;
@@ -21,7 +22,7 @@ export default function AIChatBot() {
     {
       id: "1",
       role: "assistant",
-      content: "您好！👋 我是歐堡旅館的 AI 助手。我可以回答您關於房型、價格、設施和周邊景點的問題。有什麼我可以幫助您的嗎？",
+      content: `您好，目前線上客服尚未串接即時回覆。如需確認房況、訂房或詢問，請加入官方 LINE ${HOTEL_LINE_ID}，或來電 ${HOTEL_PHONE}。`,
       timestamp: new Date(),
     },
   ]);
@@ -67,7 +68,11 @@ export default function AIChatBot() {
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
         role: "assistant",
-        content: typeof response.reply === 'string' ? response.reply : JSON.stringify(response.reply),
+        content: typeof response.reply === 'string'
+          ? response.reply
+          : typeof response.response === 'string'
+            ? response.response
+            : `請透過官方 LINE ${HOTEL_LINE_ID} 或電話 ${HOTEL_PHONE} 與櫃檯聯繫。`,
         timestamp: new Date(),
       };
 
@@ -103,8 +108,8 @@ export default function AIChatBot() {
           {/* Header */}
           <div className="bg-primary text-primary-foreground p-4 flex items-center justify-between">
             <div>
-              <h3 className="font-bold text-lg">歐堡旅館助手</h3>
-              <p className="text-xs opacity-90">AI 客服 24/7</p>
+              <h3 className="font-bold text-lg">聯絡櫃檯</h3>
+              <p className="text-xs opacity-90">請改用 LINE 或電話</p>
             </div>
           </div>
 
@@ -140,6 +145,23 @@ export default function AIChatBot() {
               </div>
             )}
             <div ref={messagesEndRef} />
+          </div>
+
+          <div className="border-t border-border p-3 bg-card flex flex-col gap-2">
+            <a
+              href={HOTEL_LINE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-center text-sm font-bold bg-green-600 text-white rounded-md py-2 hover:bg-green-700"
+            >
+              加入官方 LINE {HOTEL_LINE_ID}
+            </a>
+            <a
+              href={`tel:${HOTEL_PHONE_TEL}`}
+              className="text-center text-sm font-bold border border-primary text-primary rounded-md py-2"
+            >
+              電話 {HOTEL_PHONE}
+            </a>
           </div>
 
           {/* Input */}

@@ -6,6 +6,8 @@
     "NODE_ENV": "production"
   },
   "rewrites": [
+    { "source": "/api/upload", "destination": "/api/upload" },
+    { "source": "/api/ping", "destination": "/api/ping" },
     { "source": "/api/(.*)", "destination": "/api/index.ts" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

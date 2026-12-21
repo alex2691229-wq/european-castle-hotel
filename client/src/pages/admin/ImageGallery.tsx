@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Loader2, Upload, Copy, Check } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 type ImageCategory = "carousel" | "room" | "facility" | "other";
 
@@ -29,22 +30,21 @@ export default function ImageGallery() {
 
     setIsUploading(true);
     try {
-      // 完全繞過上傳 - 直接使用占位符
       for (const file of Array.from(files)) {
-        console.log('[ImageGallery] File selected:', file.name);
-        const placeholderUrl = 'https://placehold.co/600x400?text=Image+Saved+Locally';
-        
+        const imageUrl = await uploadAdminImage(file);
         setImages((prev) => [
           ...prev,
           {
-            url: placeholderUrl,
+            url: imageUrl,
             category: selectedCategory,
             name: file.name,
           },
         ]);
       }
-      
-      toast.success("圖片已保存（本地）");
+
+      toast.success("圖片已上傳");
+    } catch (error: any) {
+      toast.error(error?.message || "圖片上傳失敗");
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) {

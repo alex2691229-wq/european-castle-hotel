@@ -1,18 +1,31 @@
-import mysql from 'mysql2/promise.js';
-import bcrypt from 'bcrypt';
+import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
 
-const connectionConfig = {
-  host: 'gateway01.ap-northeast-1.prod.aws.tidbcloud.com',
-  port: 4000,
-  user: '4LXYypEea3i7yhh.root',
-  password: 'LJo4Cx7ChbIbRJUy',
-  database: 'test',
-  ssl: {
-    rejectUnauthorized: false,
-  },
-};
+function requireConnectionConfig() {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL environment variable is not set');
+  }
+  const url = new URL(databaseUrl);
+  const database = url.pathname.replace(/^\//, '');
+  if (!url.hostname || !url.username || !url.password || !database) {
+    throw new Error('DATABASE_URL must include user, password, host, and database');
+  }
+  return {
+    host: url.hostname,
+    port: Number(url.port || 4000),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database,
+    ssl: url.searchParams.get('ssl') === 'false' ? undefined : { rejectUnauthorized: true },
+  };
+}
+
+let connectionConfig;
 
 async function initializeDatabase() {
+  console.error('Schema initialization is disabled. This script no longer creates tables.');
+  process.exit(1);
   let connection;
   try {
     connection = await mysql.createConnection(connectionConfig);
@@ -204,7 +217,11 @@ async function initializeDatabase() {
 
     if (rows.length === 0) {
       // 創建 admin 帳號
-      const passwordHash = await bcrypt.hash('123456', 10);
+      const adminPassword = process.env.ADMIN_PASSWORD;
+      if (!adminPassword) {
+        throw new Error('ADMIN_PASSWORD environment variable is not set');
+      }
+      const passwordHash = await bcrypt.hash(adminPassword, 10);
       await connection.execute(
         `INSERT INTO users (username, passwordHash, name, role, status, loginMethod) 
          VALUES (?, ?, ?, ?, ?, ?)`,

@@ -1,26 +1,36 @@
 // @ts-nocheck
-import mysql from 'mysql2/promise.js';
-import bcrypt from 'bcrypt';
+import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
 
-const connectionConfig = {
-  host: 'gateway01.ap-northeast-1.prod.aws.tidbcloud.com',
-  port: 4000,
-  user: '4LXYypEea3i7yhh.root',
-  password: 'LJo4Cx7ChbIbRJUy',
-  database: 'test',
-  ssl: {
-    rejectUnauthorized: false,
-  },
-};
+function requireConnectionConfig() {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error('DATABASE_URL environment variable is not set');
+  }
+  const url = new URL(databaseUrl);
+  const database = url.pathname.replace(/^\//, '');
+  if (!url.hostname || !url.username || !url.password || !database) {
+    throw new Error('DATABASE_URL must include user, password, host, and database');
+  }
+  return {
+    host: url.hostname,
+    port: Number(url.port || 4000),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    database,
+    ssl: url.searchParams.get('ssl') === 'false' ? undefined : { rejectUnauthorized: true },
+  };
+}
 
 let initialized = false;
 
 export async function ensureDatabaseInitialized() {
+  throw new Error('Database schema initialization is disabled. Refusing to create tables.');
   if (initialized) return;
   
   let connection;
   try {
-    connection = await mysql.createConnection(connectionConfig);
+    connection = await mysql.createConnection(requireConnectionConfig());
     console.log('[Init] Connected to TiDB for initialization check');
 
     // 檢查 room_types 表是否有數據
@@ -199,10 +209,15 @@ export async function ensureDatabaseInitialized() {
     // 檢查 admin 帳號
     const [adminRows] = await connection.execute('SELECT id FROM users WHERE username = ?', ['admin']);
     if (adminRows.length === 0) {
-      const passwordHash = await bcrypt.hash('123456', 10);
+      const adminPassword = process.env.ADMIN_PASSWORD;
+      if (!adminPassword) {
+        throw new Error('ADMIN_PASSWORD environment variable is not set');
+      }
+      const passwordHash = await bcrypt.hash(adminPassword, 10);
+      const adminUsername = process.env.ADMIN_USERNAME || 'admin';
       await connection.execute(
         `INSERT INTO users (username, passwordHash, name, role, status, loginMethod) VALUES (?, ?, ?, ?, ?, ?)`,
-        ['admin', passwordHash, '管理員', 'admin', 'active', 'password']
+        [adminUsername, passwordHash, '管理員', 'admin', 'active', 'password']
       );
       console.log('[Init] Admin account created');
     }

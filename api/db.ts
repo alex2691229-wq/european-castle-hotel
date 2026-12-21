@@ -234,6 +234,8 @@ export async function ensureDB(): Promise<MySql2Database> {
   return getDB();
 }
 
+export const getDb = getDB;
+
 // Room Type queries
 export async function getAllRoomTypes(): Promise<RoomType[]> {
   try {
@@ -320,11 +322,16 @@ export async function getBookingById(id: number): Promise<Booking | null> {
   }
 }
 
-export async function createBooking(data: InsertBooking) {
+export async function createBooking(data: InsertBooking): Promise<number> {
   try {
     const db = await getDB();
     const result = await db.insert(bookings).values(data);
-    return result;
+    const header = Array.isArray(result) ? result[0] : result;
+    const insertId = Number((header as { insertId?: number } | undefined)?.insertId);
+    if (!Number.isFinite(insertId) || insertId <= 0) {
+      throw new Error('Failed to read booking insert id');
+    }
+    return insertId;
   } catch (error) {
     console.error('[Database] Failed to create booking:', error);
     throw error;

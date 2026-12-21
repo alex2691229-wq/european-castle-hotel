@@ -95,7 +95,7 @@ export default function Privacy() {
             <ul className="list-none pl-0 text-muted-foreground space-y-2 mt-4">
               <li>電話：<a href="tel:06-635-9577" className="text-primary hover:underline">06-635-9577</a></li>
               <li>電子郵件：<a href="mailto:castle6359577@gmail.com" className="text-primary hover:underline">castle6359577@gmail.com</a></li>
-              <li>地址：台南市新營區長榮路一段41號</li>
+              <li>地址：730 台南市新營區長榮路一段 41 號</li>
             </ul>
           </section>
         </div>

@@ -4,9 +4,14 @@ import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { Calendar, Tag } from "lucide-react";
+import QueryErrorState from "@/components/QueryErrorState";
 
 export default function News() {
-  const { data: newsItems, isLoading } = trpc.news.list.useQuery();
+  const { data: newsItems, isLoading, isError, refetch } = trpc.news.list.useQuery();
+
+  if (isError) {
+    return <QueryErrorState title="最新消息暫時無法載入" onRetry={() => refetch()} />;
+  }
 
   if (isLoading) {
     return (

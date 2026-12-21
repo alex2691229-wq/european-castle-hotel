@@ -1,6 +1,13 @@
 import React from 'react';
 import { Link } from "wouter";
-import { Phone, Mail, MapPin, Facebook, Instagram } from "lucide-react";
+import { Phone, Mail, MapPin, Facebook } from "lucide-react";
+import {
+  HOTEL_EMAIL,
+  HOTEL_FULL_ADDRESS,
+  HOTEL_NAME,
+  HOTEL_PHONE,
+  HOTEL_PHONE_TEL,
+} from "@/lib/hotel-contact";
 
 export default function Footer() {
   return (
@@ -10,7 +17,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-8">
           {/* About */}
           <div>
-            <h3 className="text-lg font-bold text-primary mb-4">歐堡商務汽車旅館</h3>
+            <h3 className="text-lg font-bold text-primary mb-4">{HOTEL_NAME}</h3>
             <p className="text-sm text-muted-foreground leading-relaxed">
               位於台南新營的精緻商務汽車旅館，提供舒適優雅的住宿環境，是您商務出差與休閒旅遊的最佳選擇。
             </p>
@@ -50,25 +57,25 @@ export default function Footer() {
               <li className="flex items-start space-x-3">
                 <MapPin size={18} className="text-primary mt-0.5 flex-shrink-0" />
                 <span className="text-sm text-muted-foreground">
-                  台南市新營區長榮路一段41號
+                  {HOTEL_FULL_ADDRESS}
                 </span>
               </li>
               <li className="flex items-center space-x-3">
                 <Phone size={18} className="text-primary flex-shrink-0" />
                 <a 
-                  href="tel:06-6359577" 
+                  href={`tel:${HOTEL_PHONE_TEL}`}
                   className="text-sm text-muted-foreground hover:text-primary transition-colors"
                 >
-                  06-635-9577
+                  {HOTEL_PHONE}
                 </a>
               </li>
               <li className="flex items-center space-x-3">
                 <Mail size={18} className="text-primary flex-shrink-0" />
                 <a 
-                  href="mailto:castle6359577@gmail.com" 
+                  href={`mailto:${HOTEL_EMAIL}`}
                   className="text-sm text-muted-foreground hover:text-primary transition-colors"
                 >
-                  castle6359577@gmail.com
+                  {HOTEL_EMAIL}
                 </a>
               </li>
             </ul>

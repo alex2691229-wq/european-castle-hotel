@@ -14,6 +14,12 @@ const DEFAULT_HERO_IMAGES = [
   "/hotel_exterior_day.webp",
 ];
 
+function normalizeHeroImageUrl(url: string): string {
+  return url
+    .replace("/api/hotel_exterior_night.webp", "/hotel_exterior_night.webp")
+    .replace("/api/hotel_exterior_day.webp", "/hotel_exterior_day.webp");
+}
+
 export default function Home() {
   const { data: roomTypes, isLoading: roomsLoading } = trpc.roomTypes.list.useQuery();
   const { data: newsItems } = trpc.news.list.useQuery();
@@ -29,7 +35,9 @@ export default function Home() {
       try {
         const parsed = JSON.parse(homeConfig.carouselImages);
         const images = Array.isArray(parsed)
-          ? parsed.filter((url) => typeof url === "string" && url.trim().length > 0)
+          ? parsed
+              .filter((url) => typeof url === "string" && url.trim().length > 0)
+              .map((url) => normalizeHeroImageUrl(url))
           : [];
         if (images.length > 0) {
           setHeroImages(images);
@@ -390,7 +398,7 @@ export default function Home() {
                 alt="LINE QR Code" 
                 className="w-56 h-56 object-contain"
               />
-              <p className="text-xs text-gray-500 mt-4">或搜尋帳號：castle6359577</p>
+              <p className="text-xs text-gray-500 mt-4">或搜尋帳號：@526vqbky</p>
             </div>
 
             {/* Info and Button */}
@@ -415,7 +423,7 @@ export default function Home() {
             </div>
 
             <a
-              href="https://line.me/R/ti/p/castle6359577"
+              href="https://lin.ee/70Cez8f"
               target="_blank"
               rel="noopener noreferrer"
               className="mt-8 px-8 py-3 bg-green-600 text-white font-bold rounded hover:bg-green-700 transition-colors inline-block"

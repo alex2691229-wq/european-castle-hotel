@@ -7,6 +7,7 @@ import { trpc } from "@/lib/trpc";
 import { Users, Maximize2, ArrowLeft, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, useRef } from "react";
 import BookingCalendar from "@/components/BookingCalendar";
+import QueryErrorState from "@/components/QueryErrorState";
 
 export default function RoomDetail() {
   const [, params] = useRoute("/rooms/:id");
@@ -16,10 +17,14 @@ export default function RoomDetail() {
   const [touchEnd, setTouchEnd] = useState(0);
   const carouselRef = useRef<HTMLDivElement>(null);
 
-  const { data: room, isLoading } = trpc.roomTypes.getById.useQuery(
+  const { data: room, isLoading, isError, refetch } = trpc.roomTypes.getById.useQuery(
     { id: roomId },
     { enabled: roomId > 0 }
   );
+
+  if (isError) {
+    return <QueryErrorState title="房型資料暫時無法載入" onRetry={() => refetch()} />;
+  }
 
   if (isLoading) {
     return (

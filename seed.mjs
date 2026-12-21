@@ -1,5 +1,5 @@
 import * as db from "./server/db.ts";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 
 async function seed() {
   console.log("🌱 開始預填測試數據...");

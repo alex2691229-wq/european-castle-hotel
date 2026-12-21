@@ -1,1 +1,1 @@
-import {} from "./schema";
+import "./schema.js";

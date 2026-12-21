@@ -1,8 +1,17 @@
 // @ts-nocheck
 import React, { useState, useEffect } from 'react';
 import { trpc } from '../lib/trpc';
+import AdminGuard from '@/components/AdminGuard';
 
 export function ReconciliationReport() {
+  return (
+    <AdminGuard>
+      <ReconciliationReportContent />
+    </AdminGuard>
+  );
+}
+
+function ReconciliationReportContent() {
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');

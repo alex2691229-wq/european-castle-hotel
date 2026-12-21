@@ -3,6 +3,7 @@ import React from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { Car, Bath, Wifi, Clock, Sparkles, Shield } from "lucide-react";
+import QueryErrorState from "@/components/QueryErrorState";
 
 const iconMap: Record<string, any> = {
   Car,
@@ -14,7 +15,11 @@ const iconMap: Record<string, any> = {
 };
 
 export default function Facilities() {
-  const { data: facilities, isLoading } = trpc.facilities.list.useQuery();
+  const { data: facilities, isLoading, isError, refetch } = trpc.facilities.list.useQuery();
+
+  if (isError) {
+    return <QueryErrorState title="設施資料暫時無法載入" onRetry={() => refetch()} />;
+  }
 
   if (isLoading) {
     return (

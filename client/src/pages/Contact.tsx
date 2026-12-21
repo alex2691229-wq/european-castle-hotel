@@ -9,6 +9,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Phone, Mail, MapPin, Clock } from "lucide-react";
+import GuestContactNotice from "@/components/GuestContactNotice";
+import {
+  HOTEL_EMAIL,
+  HOTEL_FULL_ADDRESS,
+  HOTEL_HOURS,
+  HOTEL_PHONE,
+  HOTEL_PHONE_TEL,
+} from "@/lib/hotel-contact";
 
 export default function Contact() {
   const [name, setName] = useState("");
@@ -35,17 +43,9 @@ export default function Contact() {
         subject: subject || undefined,
         message,
       });
-
-      toast.success("訊息已送出！我們將盡快回覆您。");
-      
-      // Reset form
-      setName("");
-      setEmail("");
-      setPhone("");
-      setSubject("");
-      setMessage("");
+      toast.error("線上留言目前無法送達櫃檯，請改用 LINE 或電話聯繫。");
     } catch (error: any) {
-      toast.error(error.message || "送出失敗，請稍後再試");
+      toast.error(error.message || "線上留言目前無法送達，請改用 LINE 或電話聯繫。");
     }
   };
 
@@ -77,15 +77,21 @@ export default function Contact() {
       {/* Contact Section */}
       <section className="py-20">
         <div className="container mx-auto max-w-6xl">
+          <div className="mb-10">
+            <GuestContactNotice
+              title="請直接聯繫櫃檯"
+              description="線上留言表單目前無法將訊息送達櫃檯。請改用官方 LINE 或電話，我們會即時協助您。"
+            />
+          </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
             {/* Contact Form */}
             <div>
               <div className="mb-8">
                 <h2 className="text-3xl font-bold text-foreground mb-4">
-                  留下您的訊息
+                  線上留言（尚未啟用）
                 </h2>
                 <p className="text-muted-foreground">
-                  有任何問題或需求，歡迎透過表單與我們聯繫，我們將盡快回覆您
+                  此表單目前不會送出或保存訊息。請改用右側聯絡方式或上方 LINE / 電話。
                 </p>
               </div>
 
@@ -199,7 +205,7 @@ export default function Contact() {
                       <div>
                         <h3 className="text-lg font-bold text-foreground mb-2">地址</h3>
                         <p className="text-muted-foreground">
-                          台南市新營區長榮路一段41號
+                          {HOTEL_FULL_ADDRESS}
                         </p>
                       </div>
                     </div>
@@ -216,12 +222,12 @@ export default function Contact() {
                       <div>
                         <h3 className="text-lg font-bold text-foreground mb-2">電話</h3>
                         <a 
-                          href="tel:06-6359577" 
+                          href={`tel:${HOTEL_PHONE_TEL}`}
                           className="text-muted-foreground hover:text-primary transition-colors"
                         >
-                          06-635-9577
+                          {HOTEL_PHONE}
                         </a>
-                        <p className="text-sm text-muted-foreground mt-1">24小時服務專線</p>
+                        <p className="text-sm text-muted-foreground mt-1">{HOTEL_HOURS}</p>
                       </div>
                     </div>
                   </CardContent>
@@ -237,10 +243,10 @@ export default function Contact() {
                       <div>
                         <h3 className="text-lg font-bold text-foreground mb-2">Email</h3>
                         <a 
-                          href="mailto:info@europeancastle.com.tw" 
+                          href={`mailto:${HOTEL_EMAIL}`}
                           className="text-muted-foreground hover:text-primary transition-colors"
                         >
-                          info@europeancastle.com.tw
+                          {HOTEL_EMAIL}
                         </a>
                       </div>
                     </div>

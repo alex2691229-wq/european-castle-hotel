@@ -3,7 +3,7 @@ import { router, protectedProcedure } from './_core/trpc.js';
 // @ts-nocheck
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { getDb } from './db.js';
+import { getDB } from './db.js';
 import { bookings, roomTypes } from '../drizzle/schema.js';
 import { sql, eq, and, gte, lte, desc } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
@@ -30,7 +30,7 @@ export const dataExportRouter = router({
     )
     .mutation(async ({ input }) => {
       const { startDate, endDate, status } = input;
-      const db = await getDb();
+      const db = await getDB();
       if (!db) throw new Error('數據庫連接失敗');
 
       // 使用 Drizzle ORM 查詢
@@ -131,7 +131,7 @@ export const dataExportRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const db = await getDb();
+      const db = await getDB();
       if (!db) throw new Error('數據庫連接失敗');
 
       // 使用 Drizzle ORM 查詢已付款的訂單

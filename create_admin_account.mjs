@@ -2,10 +2,15 @@ import bcrypt from 'bcryptjs';
 import { db } from './server/db.js';
 
 async function createAdminAccount() {
-  const username = 'jason';
-  const password = '88888888';
-  const name = 'Jason';
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  const name = process.env.ADMIN_NAME || 'Administrator';
   const role = 'admin';
+
+  if (!username || !password) {
+    console.error('ADMIN_USERNAME and ADMIN_PASSWORD environment variables are required');
+    process.exit(1);
+  }
 
   // 檢查用戶名是否已存在
   const existingUser = await db.query.users.findFirst({

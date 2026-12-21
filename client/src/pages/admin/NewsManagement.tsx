@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Loader2, Plus, Trash2, Edit2, Upload, X } from "lucide-react";
+import { uploadAdminImage } from "@/lib/admin-upload";
 
 type NewsType = "announcement" | "promotion" | "event";
 
@@ -56,12 +57,14 @@ export default function NewsManagement() {
       return;
     }
 
-    // 完全繞過上傳 - 直接使用占位符
-    console.log('[NewsManagement] File selected:', file.name);
-    const placeholderUrl = 'https://placehold.co/600x400?text=Image+Saved+Locally';
-    setUploadedImage(placeholderUrl);
-    setFormData({ ...formData, image: placeholderUrl });
-    toast.success('圖片已保存（本地）');
+    try {
+      const imageUrl = await uploadAdminImage(file);
+      setUploadedImage(imageUrl);
+      setFormData({ ...formData, image: imageUrl });
+      toast.success("圖片已上傳");
+    } catch (error: any) {
+      toast.error(error?.message || "圖片上傳失敗");
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
