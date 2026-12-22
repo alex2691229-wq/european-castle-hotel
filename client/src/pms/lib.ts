@@ -234,6 +234,68 @@ export function lineConfirmMessage(input: {
   ].join("\n");
 }
 
+const NOTIFY_STATUS_LABELS: Record<string, string> = {
+  sent: "已發送",
+  failed: "發送失敗",
+  skipped_missing_env: "尚未設定環境變數",
+  simulated: "模擬模式",
+  pending: "待發送",
+};
+
+const NOTIFY_EVENT_LABELS: Record<string, string> = {
+  booking_created: "新訂單通知",
+  booking_confirmed: "訂單已確認",
+  booking_cancelled: "訂單已取消",
+  booking_refunded: "訂單已退款",
+  booking_paid: "訂單已付款",
+  test_notification: "測試通知",
+  test: "測試通知",
+  quick_close: "一鍵關房",
+  quick_reopen: "恢復開房",
+  close_all_today: "全館今日關房",
+  line_test: "LINE 測試通知",
+  email_test: "Email 測試通知",
+  "新預約待確認": "新訂單通知",
+  "新訂單待付款": "新訂單待付款",
+  "LINE Pay 已付款": "LINE Pay 已付款",
+  "已標記付款": "已標記付款",
+  "補寄通知": "補寄通知",
+};
+
+export function notificationStatusLabel(status: string | null | undefined): string {
+  const value = String(status || "").trim();
+  if (!value) return "未知狀態";
+  return NOTIFY_STATUS_LABELS[value] || value;
+}
+
+export function notificationStatusTone(status: string | null | undefined): string {
+  if (status === "sent") return "bg-emerald-50 text-emerald-700 ring-emerald-200";
+  if (status === "failed") return "bg-rose-50 text-rose-700 ring-rose-200";
+  if (status === "skipped_missing_env") return "bg-amber-50 text-amber-700 ring-amber-200";
+  if (status === "simulated") return "bg-sky-50 text-sky-700 ring-sky-200";
+  if (status === "pending") return "bg-amber-50 text-amber-700 ring-amber-200";
+  return "bg-slate-100 text-slate-600 ring-slate-200";
+}
+
+export function notificationEventLabel(eventType: string | null | undefined): string {
+  const raw = String(eventType || "").trim();
+  if (!raw) return "通知事件";
+  if (NOTIFY_EVENT_LABELS[raw]) return NOTIFY_EVENT_LABELS[raw];
+
+  let channel = "";
+  let rest = raw;
+  if (raw.startsWith("email_")) {
+    channel = "Email";
+    rest = raw.slice("email_".length);
+  } else if (raw.startsWith("line_")) {
+    channel = "LINE";
+    rest = raw.slice("line_".length);
+  }
+
+  const mapped = NOTIFY_EVENT_LABELS[rest] || rest.replace(/_/g, " ").trim() || raw;
+  return channel ? `${channel} · ${mapped}` : mapped;
+}
+
 export function passwordStrength(password: string): { score: number; label: string } {
   let score = 0;
   if (password.length >= 10) score += 1;

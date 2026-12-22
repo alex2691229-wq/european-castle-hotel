@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import { trpc } from "@/lib/trpc";
-import { passwordStrength } from "./lib";
+import { notificationEventLabel, notificationStatusLabel, notificationStatusTone, passwordStrength } from "./lib";
 import { Field, PmsButton, PmsCard, StatusPill, inputClass } from "./ui";
 
 export default function SettingsModule() {
@@ -81,10 +81,10 @@ export default function SettingsModule() {
               {(logs.data || []).map(log => (
                 <tr key={log.id} className="border-t border-slate-100 align-top">
                   <td className="py-2 pr-3 text-slate-500">{new Date(log.createdAt).toLocaleString("zh-TW")}</td>
-                  <td className="py-2 pr-3">{log.eventType}</td>
+                  <td className="py-2 pr-3">{notificationEventLabel(log.eventType)}</td>
                   <td className="py-2 pr-3">
-                    <StatusPill className={log.status === "sent" ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-slate-100 text-slate-600 ring-slate-200"}>
-                      {log.status}
+                    <StatusPill className={notificationStatusTone(log.status)}>
+                      {notificationStatusLabel(log.status)}
                     </StatusPill>
                   </td>
                   <td className="py-2 text-slate-600">{log.messageText.slice(0, 80)}</td>
@@ -101,7 +101,13 @@ export default function SettingsModule() {
         <div className="space-y-3">
           <Field label="目前密碼"><input type="password" className={inputClass} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} /></Field>
           <Field label="新密碼"><input type="password" className={inputClass} value={newPassword} onChange={event => setNewPassword(event.target.value)} /></Field>
-          <p className="text-xs text-slate-500">{strength.label}。密碼至少 10 碼。</p>
+          {newPassword ? (
+            <p className={`text-xs ${strength.score <= 1 ? "text-rose-600" : strength.score <= 3 ? "text-amber-600" : "text-emerald-600"}`}>
+              {strength.label}。密碼至少 10 碼。
+            </p>
+          ) : (
+            <p className="text-xs text-slate-500">密碼至少 10 碼。</p>
+          )}
           <Field label="確認新密碼"><input type="password" className={inputClass} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} /></Field>
           <PmsButton
             disabled={changePassword.isPending}

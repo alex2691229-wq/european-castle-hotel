@@ -20,7 +20,7 @@ type CellRef = { roomTypeId: number; date: string };
 export default function CalendarModule() {
   const today = taipeiToday();
   const [startDate, setStartDate] = useState(today);
-  const [days, setDays] = useState(14);
+  const [days, setDays] = useState(7);
   const [selected, setSelected] = useState<CellRef | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const calendar = trpc.roomAvailability.getCalendar.useQuery(

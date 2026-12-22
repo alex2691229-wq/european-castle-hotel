@@ -944,7 +944,7 @@ export const appRouter = router({
       }))
       .query(async ({ input }) => {
         await readyHub();
-        const days = input.days || 14;
+        const days = input.days || 7;
         const endDate = addDays(input.startDate, days - 1);
         const matrix = await getAvailabilityMatrix(input.startDate, endDate);
         const rooms = await db.getAllRoomTypes();

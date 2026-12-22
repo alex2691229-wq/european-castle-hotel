@@ -9,6 +9,8 @@ import {
   lineConfirmMessage,
   money,
   nightCount,
+  notificationEventLabel,
+  notificationStatusLabel,
   toDateStr,
 } from "./lib";
 import { Drawer, Modal, PmsButton, StatusPill } from "./ui";
@@ -163,8 +165,8 @@ export default function BookingDrawer({
                 {relatedLogs.map(log => (
                   <article key={log.id} className="rounded-xl border border-slate-200 p-3 text-xs text-slate-600">
                     <div className="mb-1 flex justify-between gap-2">
-                      <span>{log.eventType}</span>
-                      <span>{log.status}</span>
+                      <span>{notificationEventLabel(log.eventType)}</span>
+                      <span>{notificationStatusLabel(log.status)}</span>
                     </div>
                     <pre className="whitespace-pre-wrap font-sans text-slate-700">{log.messageText}</pre>
                   </article>
