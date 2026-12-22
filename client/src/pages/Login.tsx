@@ -1,7 +1,4 @@
-import React from 'react';
-// @ts-nocheck
-// DEPLOY_SYNC_ID: Production-v2.1
-import { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
 
@@ -13,39 +10,29 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
 
-  // 使用 TRPC 登入 mutation
+  useEffect(() => {
+    document.body.classList.add("pms-body");
+    return () => document.body.classList.remove("pms-body");
+  }, []);
+
   const loginMutation = trpc.auth.login.useMutation({
-    onSuccess: async (data) => {
-      // 登入成功 - 清除錯誤
+    onSuccess: async data => {
       setError("");
       setIsLoading(false);
-      
-      // 儲存用戶信息到 localStorage（備用）
       if (data.user) {
         localStorage.setItem("auth_user", JSON.stringify(data.user));
       }
-      
-      // 刷新 auth.me 查詢，確保 Navbar 更新
-      console.log("✅ 登入成功，刷新認證狀態");
       await utils.auth.me.invalidate();
-      
-      // 自動跳轉到後台
-      setTimeout(() => {
-        console.log("✅ 跳轉到 /admin");
-        setLocation("/admin");
-      }, 500);
+      setLocation("/admin");
     },
-    onError: (error) => {
-      // 登入失敗
-      const errorMessage = error.message || "登入失敗，請檢查帳號密碼";
-      setError(errorMessage);
+    onError: loginError => {
+      setError(loginError.message || "登入失敗，請檢查帳號密碼");
       setIsLoading(false);
-      console.error("❌ 登入錯誤:", errorMessage);
     },
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     setError("");
     setIsLoading(true);
 
@@ -55,100 +42,70 @@ export default function Login() {
       return;
     }
 
-    // 添加超時機制，防止 UI 死鎖
-    const timeoutId = setTimeout(() => {
-      if (isLoading) {
-        setError("登入請求超時，請檢查網路連接");
-        setIsLoading(false);
-        // 重置 mutation 狀態
-        loginMutation.reset();
-      }
-    }, 10000); // 10 秒超時
-
-    try {
-      // 調用 TRPC 登入
-      loginMutation.mutate(
-        { username, password },
-        {
-          onSettled: () => {
-            clearTimeout(timeoutId);
-          },
-        }
-      );
-    } catch (err) {
-      clearTimeout(timeoutId);
+    const timeoutId = window.setTimeout(() => {
+      setError("登入請求逾時，請檢查網路連線");
       setIsLoading(false);
-    }
+      loginMutation.reset();
+    }, 10000);
+
+    loginMutation.mutate(
+      { username, password },
+      { onSettled: () => window.clearTimeout(timeoutId) },
+    );
   };
 
-  // 按鈕是否禁用：要麼是 mutation 正在進行，要麼是本地加載狀態
-  const isButtonDisabled = loginMutation.isPending || isLoading;
+  const busy = loginMutation.isPending || isLoading;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 to-black">
-      <div className="max-w-md w-full space-y-8 p-10 bg-gray-800 rounded-xl shadow-2xl">
-        <div className="text-center">
-          <h2 className="text-3xl font-bold text-yellow-500">
-            歐堡商務汽車旅館
-          </h2>
-          <p className="mt-2 text-sm text-gray-400">管理後台登入</p>
-        </div>
+    <div className="pms-root flex min-h-screen items-center justify-center bg-slate-50 px-4">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+        <p className="text-sm font-semibold text-indigo-600">歐堡旅宿 PMS</p>
+        <h1 className="mt-2 text-2xl font-semibold text-slate-900">櫃檯管理登入</h1>
+        <p className="mt-2 text-sm text-slate-500">請使用管理員帳號進入今日營運、房態與訂單作業。</p>
 
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          {error && (
-            <div className="bg-red-500/10 border border-red-500 text-red-500 px-4 py-3 rounded">
-              {error}
-            </div>
-          )}
+        <form className="mt-8 space-y-4" onSubmit={handleSubmit}>
+          {error ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>
+          ) : null}
 
-          <div className="space-y-4">
-            <div>
-              <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-2">
-                帳號
-              </label>
-              <input
-                id="username"
-                name="username"
-                type="text"
-                required
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                placeholder="請輸入帳號"
-                disabled={isButtonDisabled}
-              />
-            </div>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-700">帳號</span>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              required
+              value={username}
+              onChange={event => setUsername(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-600/20"
+              placeholder="請輸入帳號"
+              disabled={busy}
+            />
+          </label>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-2">
-                密碼
-              </label>
-              <input
-                id="password"
-                name="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
-                placeholder="請輸入密碼"
-                disabled={isButtonDisabled}
-              />
-            </div>
-          </div>
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium text-slate-700">密碼</span>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-600/20"
+              placeholder="請輸入密碼"
+              disabled={busy}
+            />
+          </label>
 
           <button
             type="submit"
-            disabled={isButtonDisabled}
-            className="w-full py-3 px-4 bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={busy}
+            className="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
           >
-            {isButtonDisabled ? "登入中..." : "登入"}
+            {busy ? "登入中…" : "登入後台"}
           </button>
         </form>
-
-        <p className="text-center text-sm text-gray-400">
-          請使用管理員帳號密碼登入
-        </p>
       </div>
     </div>
   );

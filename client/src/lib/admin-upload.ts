@@ -45,7 +45,8 @@ export async function uploadAdminImage(file: File): Promise<string> {
 
   try {
     const { upload } = await import("@vercel/blob/client");
-    const blob = await upload(`oubao/${Date.now()}-${compressed.name}`, compressed, {
+    const baseName = compressed.name.replace(/\.[^.]+$/, "") || "upload";
+    const blob = await upload(`oubao/${Date.now()}-${baseName}`, compressed, {
       access: "public",
       handleUploadUrl: "/api/upload",
       contentType: compressed.type,

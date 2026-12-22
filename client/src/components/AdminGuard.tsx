@@ -15,18 +15,18 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background pt-20 flex items-center justify-center">
-        <p className="text-muted-foreground">正在確認登入狀態…</p>
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <p className="text-slate-500">正在確認登入狀態…</p>
       </div>
     );
   }
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-background pt-20 flex items-center justify-center px-4">
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
         <div className="text-center">
-          <p className="text-foreground font-semibold mb-2">請先登入管理後台</p>
-          <p className="text-muted-foreground text-sm">正在導向登入頁…</p>
+          <p className="mb-2 font-semibold text-slate-900">請先登入管理後台</p>
+          <p className="text-sm text-slate-500">正在導向登入頁…</p>
         </div>
       </div>
     );

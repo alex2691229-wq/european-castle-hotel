@@ -430,6 +430,7 @@ function holdsQuota(status: string | null | undefined): boolean {
     || status === 'confirmed'
     || status === 'cash_on_site'
     || status === 'paid'
+    || status === 'checked_in'
     || status === 'completed';
 }
 
@@ -535,6 +536,46 @@ export async function adminDeleteBooking(bookingId: number) {
   return { success: true, id: bookingId };
 }
 
+export async function adminCheckInBooking(bookingId: number) {
+  const booking = await getBookingRecord(bookingId);
+  if (!booking) throw new QuotaError('找不到此訂單');
+  if (booking.status === 'checked_in') {
+    return { success: true, alreadyCheckedIn: true };
+  }
+  if (booking.status === 'cancelled' || booking.status === 'expired' || booking.status === 'refunded') {
+    throw new QuotaError('已取消或逾期訂單無法辦理入住');
+  }
+  if (booking.status === 'completed') {
+    throw new QuotaError('此訂單已完成退房');
+  }
+  const allowed = booking.status === 'confirmed'
+    || booking.status === 'paid'
+    || booking.status === 'cash_on_site'
+    || booking.status === 'pending'
+    || booking.status === 'pending_confirmation'
+    || booking.status === 'pending_payment';
+  if (!allowed) {
+    throw new QuotaError('此訂單目前無法辦理入住');
+  }
+  const db = await getDB();
+  await db.update(bookings).set({ status: 'checked_in' }).where(sql`${bookings.id} = ${bookingId}`);
+  return { success: true };
+}
+
+export async function adminCompleteCheckout(bookingId: number) {
+  const booking = await getBookingRecord(bookingId);
+  if (!booking) throw new QuotaError('找不到此訂單');
+  if (booking.status === 'completed') {
+    return { success: true, alreadyCompleted: true };
+  }
+  if (booking.status === 'cancelled' || booking.status === 'expired' || booking.status === 'refunded') {
+    throw new QuotaError('已取消或逾期訂單無法完成退房');
+  }
+  const db = await getDB();
+  await db.update(bookings).set({ status: 'completed' }).where(sql`${bookings.id} = ${bookingId}`);
+  return { success: true };
+}
+
 export async function adminUpdateBookingStatus(bookingId: number, status: string) {
   if (status === 'cancelled') {
     return adminCancelBooking(bookingId);
@@ -545,12 +586,11 @@ export async function adminUpdateBookingStatus(bookingId: number, status: string
   if (status === 'confirmed') {
     return adminConfirmBooking(bookingId);
   }
-  const booking = await getBookingRecord(bookingId);
-  if (!booking) throw new QuotaError('找不到此訂單');
-  const db = await getDB();
+  if (status === 'checked_in') {
+    return adminCheckInBooking(bookingId);
+  }
   if (status === 'completed') {
-    await db.update(bookings).set({ status: 'completed' }).where(sql`${bookings.id} = ${bookingId}`);
-    return { success: true };
+    return adminCompleteCheckout(bookingId);
   }
   throw new QuotaError('不支援的訂單狀態');
 }

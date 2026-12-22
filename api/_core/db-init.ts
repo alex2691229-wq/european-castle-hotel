@@ -97,7 +97,7 @@ export async function ensureDatabaseInitialized() {
         numberOfGuests INT NOT NULL DEFAULT 2,
         totalPrice DECIMAL(10, 2) NOT NULL,
         specialRequests TEXT,
-        status ENUM('pending', 'confirmed', 'pending_payment', 'paid', 'cash_on_site', 'completed', 'cancelled') DEFAULT 'pending' NOT NULL,
+        status ENUM('pending', 'pending_confirmation', 'confirmed', 'pending_payment', 'paid', 'cash_on_site', 'checked_in', 'completed', 'cancelled', 'refunded', 'expired') DEFAULT 'pending' NOT NULL,
         createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
         updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL
       )

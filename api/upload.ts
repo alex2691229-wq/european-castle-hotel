@@ -128,7 +128,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const extension = decoded.mime === 'image/png' ? 'png' : decoded.mime === 'image/webp' ? 'webp' : 'jpg';
-    const safeName = String(filename || 'upload').replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) || 'upload';
+    const rawName = String(filename || 'upload').replace(/\.[a-zA-Z0-9]+$/, '');
+    const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 40) || 'upload';
     const blob = await put(`oubao/${Date.now()}_${nanoid(8)}_${safeName}.${extension}`, decoded.buffer, {
       access: 'public',
       contentType: decoded.mime,

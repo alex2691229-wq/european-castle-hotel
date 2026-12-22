@@ -17,13 +17,13 @@ import {
 } from './hub/rate-limit-db.js';
 import { nanoid } from 'nanoid';
 import { ensureQuotaHubSchema } from './hub/schema-ensure.js';
-import { createDirectBooking, confirmDirectPayment, cancelCheckoutByOrder, refundPaidBooking, adminCancelBooking, getPublicConfirmation, adminConfirmBooking, adminMarkPaid, adminDeleteBooking, adminUpdateBookingStatus } from './hub/booking-service.js';
+import { createDirectBooking, confirmDirectPayment, cancelCheckoutByOrder, refundPaidBooking, adminCancelBooking, getPublicConfirmation, adminConfirmBooking, adminMarkPaid, adminDeleteBooking, adminUpdateBookingStatus, adminCheckInBooking, adminCompleteCheckout } from './hub/booking-service.js';
 import { quoteStay, getAvailabilityMatrix, upsertAvailabilityCells, expireStalePendingBookings, QuotaError } from './hub/quota-engine.js';
 import { loadOubaoDefaultRoomTypes } from './hub/seed-defaults.js';
 import { getCheckoutMode } from './hub/runtime.js';
 import { formatQuotaNotice, listNotificationLogs, pushCounterNotification } from './hub/line-notify.js';
 import { dispatchBookingNotifications, getNotifyConfigStatus, sendTestEmail, sendTestLinePush } from './hub/booking-notify.js';
-import { parseAndValidateImageList } from './hub/image-validate.js';
+import { parseAndValidateImageList, isLegacyPlaceholderUrl } from './hub/image-validate.js';
 import { addDays, taipeiToday, taipeiTomorrow } from './hub/dates.js';
 import { getDB } from './db.js';
 import { roomTypes } from '../../drizzle/schema.js';
@@ -358,20 +358,31 @@ export const appRouter = router({
       .query(async () => {
         console.log('[News] Fetching all news');
         try {
-          return await db.getAllNews();
+          const items = await db.getAllNews();
+          return items.filter(item => item.isPublished !== false && (item as { isPublished?: boolean | number }).isPublished !== 0);
         } catch (error) {
           console.error('[News] Error fetching news:', error);
           return [];
         }
       }),
 
+    listAdmin: adminProcedure
+      .input(z.void().optional())
+      .query(async () => {
+        return db.getAllNews();
+      }),
+
     getById: publicProcedure
       .input(z.object({
         id: z.number(),
       }))
-      .query(async ({ input }) => {
+      .query(async ({ input, ctx }) => {
         const item = await db.getNewsById(input.id);
         if (!item) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: '找不到此則消息' });
+        }
+        const unpublished = item.isPublished === false || (item as { isPublished?: boolean | number }).isPublished === 0;
+        if (unpublished && ctx.user?.role !== 'admin') {
           throw new TRPCError({ code: 'NOT_FOUND', message: '找不到此則消息' });
         }
         return item;
@@ -383,6 +394,7 @@ export const appRouter = router({
         content: z.string(),
         type: z.string(),
         image: z.string().optional(),
+        isPublished: z.boolean().optional(),
       }))
       .mutation(async ({ input }) => {
         console.log('[News] Creating news:', input.title);
@@ -392,6 +404,7 @@ export const appRouter = router({
             content: input.content,
             type: input.type as any,
             coverImage: input.image,
+            isPublished: input.isPublished ?? true,
           });
           console.log('[News] News created with ID:', newsId);
           return {
@@ -412,6 +425,7 @@ export const appRouter = router({
         content: z.string(),
         type: z.string(),
         image: z.string().optional(),
+        isPublished: z.boolean().optional(),
       }))
       .mutation(async ({ input }) => {
         console.log('[News] Updating news:', input.id);
@@ -421,6 +435,7 @@ export const appRouter = router({
             content: input.content,
             type: input.type as any,
             coverImage: input.image,
+            ...(input.isPublished !== undefined ? { isPublished: input.isPublished } : {}),
           });
           console.log('[News] News updated successfully');
           return {
@@ -526,11 +541,23 @@ export const appRouter = router({
       }))
       .mutation(async ({ input }) => {
         await readyHub();
+        const existing = await db.getHomeConfig();
+        const existingUrls: string[] = [];
+        try {
+          const parsed = existing?.carouselImages ? JSON.parse(existing.carouselImages) : [];
+          if (Array.isArray(parsed)) existingUrls.push(...parsed.map(item => String(item || '')));
+        } catch {
+          // Ignore malformed legacy carousel JSON; replacement uploads still validate.
+        }
+        for (const url of [existing?.vipGarageImage, existing?.deluxeRoomImage, existing?.facilitiesImage]) {
+          if (url) existingUrls.push(url);
+        }
+        const allowUrls = existingUrls.filter(url => url && (isLegacyPlaceholderUrl(url) || url.startsWith('http')));
         if (input.carouselImages) {
-          parseAndValidateImageList(input.carouselImages);
+          parseAndValidateImageList(input.carouselImages, { allowUrls });
         }
         for (const url of [input.vipGarageImage, input.deluxeRoomImage, input.facilitiesImage]) {
-          if (url) parseAndValidateImageList([url]);
+          if (url) parseAndValidateImageList([url], { allowUrls });
         }
         await db.updateHomeConfig(input);
         const saved = await db.getHomeConfig();
@@ -729,9 +756,20 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         try {
           await readyHub();
-          return await adminUpdateBookingStatus(Number(input?.id), 'completed');
+          return await adminCheckInBooking(Number(input?.id));
         } catch (error) {
-          hubError(error, '更新預訂狀態失敗');
+          hubError(error, '辦理入住失敗');
+        }
+      }),
+
+    completeCheckout: adminProcedure
+      .input(bookingIdSchema)
+      .mutation(async ({ input }) => {
+        try {
+          await readyHub();
+          return await adminCompleteCheckout(resolveBookingId(input));
+        } catch (error) {
+          hubError(error, '完成退房失敗');
         }
       }),
 
@@ -908,10 +946,45 @@ export const appRouter = router({
         await readyHub();
         const days = input.days || 7;
         const endDate = addDays(input.startDate, days - 1);
+        const matrix = await getAvailabilityMatrix(input.startDate, endDate);
+        const rooms = await db.getAllRoomTypes();
+        const dates = Array.from({ length: days }, (_, index) => addDays(input.startDate, index));
         return {
           startDate: input.startDate,
           endDate,
-          rooms: await getAvailabilityMatrix(input.startDate, endDate),
+          rooms: rooms
+            .slice()
+            .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0) || a.id - b.id)
+            .map(room => {
+              const row = matrix.find(item => item.roomTypeId === room.id);
+              return {
+                roomTypeId: room.id,
+                roomName: room.name,
+                defaultQuota: room.maxSalesQuantity,
+                weekdayPrice: Number(room.price),
+                weekendPrice: Number(room.weekendPrice ?? room.price),
+                images: room.images,
+                isActive: room.isActive !== false && (room as { isActive?: boolean | number }).isActive !== 0,
+                isAvailable: room.isAvailable !== false && (room as { isAvailable?: boolean | number }).isAvailable !== 0,
+                dates: dates.map(date => {
+                  const cell = row?.dates.find(item => item.date === date);
+                  const maxSalesQuantity = cell?.maxSalesQuantity ?? room.maxSalesQuantity;
+                  const bookedQuantity = cell?.bookedQuantity ?? 0;
+                  const isAvailable = cell?.isAvailable ?? true;
+                  return {
+                    date,
+                    isAvailable,
+                    maxSalesQuantity,
+                    bookedQuantity,
+                    remaining: isAvailable ? Math.max(0, maxSalesQuantity - bookedQuantity) : 0,
+                    weekdayPrice: cell?.weekdayPrice ?? null,
+                    weekendPrice: cell?.weekendPrice ?? null,
+                    isHolidayOverride: cell?.isHolidayOverride ?? null,
+                    reason: cell?.reason ?? null,
+                  };
+                }),
+              };
+            }),
         };
       }),
 
@@ -923,7 +996,9 @@ export const appRouter = router({
         const tomorrow = taipeiTomorrow();
         const matrix = await getAvailabilityMatrix(today, tomorrow);
         const dbConn = await getDB();
-        const rooms = await dbConn.select().from(roomTypes);
+        const rooms = (await dbConn.select().from(roomTypes))
+          .filter(room => room.isActive !== false && (room as { isActive?: boolean | number }).isActive !== 0)
+          .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0) || a.id - b.id);
         return {
           today,
           tomorrow,

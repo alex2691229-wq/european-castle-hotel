@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Playfair+Display:wght@400;700&display=swap');
 @import "tailwindcss";
 
 @layer base {
@@ -56,4 +56,21 @@
   --foreground: #fafafa;
   --muted: #1a1a1a;
   --muted-foreground: #a0a0a0;
+}
+
+body.pms-body {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+  font-family: "Noto Sans TC", ui-sans-serif, system-ui, sans-serif !important;
+}
+
+.pms-root,
+.pms-root h1,
+.pms-root h2,
+.pms-root h3,
+.pms-root h4,
+.pms-root h5,
+.pms-root h6 {
+  font-family: "Noto Sans TC", ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0;
 }

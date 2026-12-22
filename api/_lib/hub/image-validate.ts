@@ -76,7 +76,17 @@ export function isAllowedImageUrl(url: string): boolean {
   }
 }
 
-export function parseAndValidateImageList(images: unknown): string {
+export function isLegacyPlaceholderUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    return host === 'placehold.co' || host.endsWith('.placehold.co') || host === 'via.placeholder.com';
+  } catch {
+    return false;
+  }
+}
+
+export function parseAndValidateImageList(images: unknown, options?: { allowUrls?: string[] }): string {
   let list: unknown = images;
   if (typeof images === 'string') {
     const trimmed = images.trim();
@@ -91,8 +101,9 @@ export function parseAndValidateImageList(images: unknown): string {
     throw new Error('房型照片必須是網址陣列');
   }
   const urls = list.map(item => String(item || '').trim()).filter(Boolean);
+  const allowedExisting = new Set((options?.allowUrls || []).map(item => item.trim()).filter(Boolean));
   for (const url of urls) {
-    if (!isAllowedImageUrl(url)) {
+    if (!isAllowedImageUrl(url) && !allowedExisting.has(url) && !isLegacyPlaceholderUrl(url)) {
       throw new Error('房型照片網址僅允許 https 或站內路徑');
     }
   }

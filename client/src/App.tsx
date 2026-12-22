@@ -22,13 +22,10 @@ import BookingTracking from "./pages/BookingTracking";
 import Contact from "./pages/Contact";
 import News from "./pages/News";
 import Login from "./pages/Login";
-import BookingDetail from "./pages/admin/BookingDetail";
 import Facilities from "./pages/Facilities";
 import NewsDetail from "./pages/NewsDetail";
 import Location from "./pages/Location";
 import Admin from "./pages/Admin";
-import QuotaCalendar from "./pages/admin/QuotaCalendar";
-import QuickClose from "./pages/admin/QuickClose";
 import Privacy from "./pages/Privacy";
 import Transportation from "./pages/Transportation";
 import TermsOfService from "./pages/TermsOfService";
@@ -38,8 +35,8 @@ import { ReconciliationReport } from "./pages/ReconciliationReport";
 
 function Router() {
   const [location] = useLocation();
-  const hideChrome = location.startsWith("/admin/quick-close")
-    || location.startsWith("/admin/availability")
+  const hideChrome = location.startsWith("/admin")
+    || location.startsWith("/login")
     || location.startsWith("/booking/linepay-mock");
 
   return (
@@ -63,10 +60,13 @@ function Router() {
           <Route path="/news/:id" component={NewsDetail} />
           <Route path="/facilities" component={Facilities} />
           <Route path="/location" component={Location} />
-          <Route path="/admin/availability">{() => <AdminGuard><QuotaCalendar /></AdminGuard>}</Route>
-          <Route path="/admin/quick-close">{() => <AdminGuard><QuickClose /></AdminGuard>}</Route>
-          <Route path="/admin/bookings/:id">{() => <AdminGuard><BookingDetail /></AdminGuard>}</Route>
-          <Route path="/admin/bookings">{() => <AdminGuard><Admin /></AdminGuard>}</Route>
+          <Route path="/admin/availability" component={Admin} />
+          <Route path="/admin/quick-close" component={Admin} />
+          <Route path="/admin/bookings/:id" component={Admin} />
+          <Route path="/admin/bookings" component={Admin} />
+          <Route path="/admin/rooms" component={Admin} />
+          <Route path="/admin/content" component={Admin} />
+          <Route path="/admin/settings" component={Admin} />
           <Route path="/admin" component={Admin} />
 
           <Route path="/admin/reconciliation">{() => <AdminGuard><ReconciliationReport /></AdminGuard>}</Route>
