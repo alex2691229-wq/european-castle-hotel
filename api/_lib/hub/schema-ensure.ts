@@ -68,7 +68,7 @@ async function runEnsure() {
   try {
     if (await tableExists(conn, 'bookings')) {
       await conn.execute(
-        "ALTER TABLE `bookings` MODIFY COLUMN `status` enum('pending','pending_confirmation','confirmed','pending_payment','paid','cash_on_site','completed','cancelled','refunded','expired') NOT NULL DEFAULT 'pending'",
+        "ALTER TABLE `bookings` MODIFY COLUMN `status` enum('pending','pending_confirmation','confirmed','pending_payment','paid','cash_on_site','checked_in','completed','cancelled','refunded','expired') NOT NULL DEFAULT 'pending'",
       );
       const paymentStatusAdded = !(await columnExists(conn, 'bookings', 'paymentStatus'));
       await addColumnIfMissing(conn, 'bookings', 'paymentStatus', "`paymentStatus` enum('pending_payment','paid','cancelled','refunded','expired') DEFAULT 'pending_payment'");

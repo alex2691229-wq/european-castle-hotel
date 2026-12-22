@@ -63,7 +63,7 @@ export const bookings = mysqlTable("bookings", {
   numberOfGuests: int("numberOfGuests").notNull().default(2),
   totalPrice: decimal("totalPrice", { precision: 10, scale: 2 }).notNull(),
   specialRequests: text("specialRequests"),
-  status: mysqlEnum("status", ["pending", "pending_confirmation", "confirmed", "pending_payment", "paid", "cash_on_site", "completed", "cancelled", "refunded", "expired"]).default("pending").notNull(),
+  status: mysqlEnum("status", ["pending", "pending_confirmation", "confirmed", "pending_payment", "paid", "cash_on_site", "checked_in", "completed", "cancelled", "refunded", "expired"]).default("pending").notNull(),
   paymentStatus: mysqlEnum("paymentStatus", ["pending_payment", "paid", "cancelled", "refunded", "expired"]).default("pending_payment"),
   bookingMode: mysqlEnum("bookingMode", ["overnight", "rest"]).default("overnight").notNull(),
   restHours: int("restHours"),
