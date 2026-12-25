@@ -54,8 +54,27 @@
   --primary-foreground: #000000;
   --background: #000000;
   --foreground: #fafafa;
+  --card: #111111;
+  --card-foreground: #fafafa;
   --muted: #1a1a1a;
   --muted-foreground: #a0a0a0;
+  --border: #3f3f3f;
+  --accent: #1f1f1f;
+  --accent-foreground: #fafafa;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
 }
 
 body.pms-body {

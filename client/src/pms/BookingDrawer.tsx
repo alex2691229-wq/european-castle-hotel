@@ -86,6 +86,13 @@ export default function BookingDrawer({
     },
     onError: error => toast.error(error.message),
   });
+  const resend = trpc.bookings.sendEmail.useMutation({
+    onSuccess: async () => {
+      toast.success("已重新送出通知");
+      await refresh();
+    },
+    onError: error => toast.error(error.message),
+  });
 
   const relatedLogs = useMemo(() => {
     if (!booking) return [];
@@ -99,7 +106,7 @@ export default function BookingDrawer({
   const nights = nightCount(checkInDate, checkOutDate);
   const code = confirmationCode(booking);
   const bucket = bookingBucket(booking.status);
-  const busy = confirmBooking.isPending || checkIn.isPending || checkout.isPending || cancel.isPending;
+  const busy = confirmBooking.isPending || checkIn.isPending || checkout.isPending || cancel.isPending || resend.isPending;
 
   const copyConfirm = async () => {
     const text = lineConfirmMessage({
@@ -156,6 +163,7 @@ export default function BookingDrawer({
               <PmsButton variant="danger" disabled={busy} onClick={() => setCancelOpen(true)}>取消訂單</PmsButton>
             ) : null}
             <PmsButton variant="secondary" className="col-span-2" onClick={copyConfirm}>複製櫃檯確認訊息</PmsButton>
+            <PmsButton variant="secondary" className="col-span-2" disabled={busy} onClick={() => resend.mutate({ id: booking.id })}>補寄通知</PmsButton>
           </div>
 
           <div>

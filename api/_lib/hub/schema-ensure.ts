@@ -97,6 +97,18 @@ async function runEnsure() {
     }
 
     if (await tableExists(conn, 'room_types')) {
+      if (await columnExists(conn, 'room_types', 'nameEn') && !(await columnExists(conn, 'room_types', 'name_en'))) {
+        await conn.execute('ALTER TABLE `room_types` CHANGE `nameEn` `name_en` varchar(100) NULL');
+      }
+      if (await columnExists(conn, 'room_types', 'descriptionEn') && !(await columnExists(conn, 'room_types', 'description_en'))) {
+        await conn.execute('ALTER TABLE `room_types` CHANGE `descriptionEn` `description_en` text NULL');
+      }
+      if (await columnExists(conn, 'room_types', 'weekendPrice') && !(await columnExists(conn, 'room_types', 'weekend_price'))) {
+        await conn.execute('ALTER TABLE `room_types` CHANGE `weekendPrice` `weekend_price` decimal(10,2) NULL');
+      }
+      if (await columnExists(conn, 'room_types', 'maxSalesQuantity') && !(await columnExists(conn, 'room_types', 'max_sales_quantity'))) {
+        await conn.execute('ALTER TABLE `room_types` CHANGE `maxSalesQuantity` `max_sales_quantity` int NOT NULL DEFAULT 10');
+      }
       await addColumnIfMissing(conn, 'room_types', 'isActive', '`isActive` boolean NOT NULL DEFAULT true');
       await conn.execute('UPDATE room_types SET isActive = 0 WHERE id IN (34, 35)');
     }

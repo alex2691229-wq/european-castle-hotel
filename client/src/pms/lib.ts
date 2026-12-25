@@ -190,7 +190,7 @@ export function datesInRange(start: string, end: string, weekdays?: number[]): s
 }
 
 export function sectionFromPath(path: string): PmsSection {
-  if (path.startsWith("/admin/availability")) return "calendar";
+  if (path.startsWith("/admin/availability") || path.startsWith("/admin/calendar")) return "calendar";
   if (path.startsWith("/admin/quick-close")) return "dashboard";
   if (path.startsWith("/admin/bookings")) return "bookings";
   if (path.startsWith("/admin/rooms")) return "rooms";

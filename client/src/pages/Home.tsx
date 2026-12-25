@@ -39,6 +39,14 @@ export default function Home() {
           ? parsed
               .filter((url) => typeof url === "string" && url.trim().length > 0)
               .map((url) => normalizeHeroImageUrl(url))
+              .filter((url) => {
+                try {
+                  const host = new URL(url, window.location.origin).hostname.toLowerCase();
+                  return host !== "placehold.co" && !host.endsWith(".placehold.co") && host !== "via.placeholder.com";
+                } catch {
+                  return url.startsWith("/");
+                }
+              })
           : [];
         if (images.length > 0) {
           setHeroImages(images);

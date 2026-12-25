@@ -38,7 +38,7 @@ export default function Rooms() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center text-muted-foreground">載入中...</div>
         </div>
@@ -95,8 +95,8 @@ export default function Rooms() {
                 >
                   {/* Image Gallery */}
                   <div className="relative h-80 overflow-hidden">
-                    <div className="grid grid-cols-2 gap-1 h-full">
-                      {images.slice(0, 2).map((img: string, idx: number) => (
+                    <div className={`grid ${images.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-1 h-full`}>
+                      {(images.length ? images.slice(0, 2) : ["/images/rooms/01_double_king.jpg"]).map((img: string, idx: number) => (
                         <div key={idx} className="relative overflow-hidden">
                           <img
                             src={img}

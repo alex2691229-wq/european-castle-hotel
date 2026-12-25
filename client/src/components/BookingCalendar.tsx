@@ -1,7 +1,7 @@
 import React from "react";
 import { DayPicker } from "react-day-picker";
 import { isSameDay } from "date-fns";
-import { trpc } from "@/lib/trpc";
+import "react-day-picker/dist/style.css";
 
 interface BookingCalendarProps {
   roomTypeId: number;

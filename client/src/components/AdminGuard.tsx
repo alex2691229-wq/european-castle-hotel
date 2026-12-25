@@ -8,7 +8,7 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
   const isAdmin = Boolean(isAuthenticated && user && user.role === "admin");
 
   useEffect(() => {
-    if ((!loading || error) && !isAdmin) {
+    if (!loading && !error && !isAdmin) {
       setLocation("/login");
     }
   }, [loading, error, isAdmin, setLocation]);
@@ -17,6 +17,17 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
         <p className="text-slate-500">正在確認登入狀態…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="text-center">
+          <p className="mb-2 font-semibold text-slate-900">無法確認登入狀態</p>
+          <p className="text-sm text-slate-500">請檢查網路後重新整理，或稍後再試。</p>
+        </div>
       </div>
     );
   }

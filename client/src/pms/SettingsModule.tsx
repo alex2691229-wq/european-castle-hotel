@@ -112,6 +112,14 @@ export default function SettingsModule() {
           <PmsButton
             disabled={changePassword.isPending}
             onClick={() => {
+              if (!currentPassword || !newPassword || !confirmPassword) {
+                toast.error("請填寫目前密碼與新密碼");
+                return;
+              }
+              if (newPassword.length < 10) {
+                toast.error("新密碼至少 10 碼");
+                return;
+              }
               if (newPassword !== confirmPassword) {
                 toast.error("兩次輸入的新密碼不一致");
                 return;

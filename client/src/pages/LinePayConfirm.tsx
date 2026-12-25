@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import MerchantComplianceNotice from "@/components/MerchantComplianceNotice";
@@ -14,12 +14,16 @@ export default function LinePayConfirm() {
     { orderId, transactionId, checkoutToken },
     { enabled: Boolean(orderId || transactionId) },
   );
+  const confirmStarted = useRef(false);
 
   useEffect(() => {
     if (!orderId && !transactionId) return;
+    if (confirmation.isLoading) return;
     if (confirmation.data?.status === "paid" || confirmation.data?.paymentStatus === "paid") return;
+    if (confirmStarted.current) return;
+    confirmStarted.current = true;
     confirmPay.mutate({ orderId, transactionId, checkoutToken });
-  }, [orderId, transactionId, checkoutToken]);
+  }, [orderId, transactionId, checkoutToken, confirmation.isLoading, confirmation.data?.status, confirmation.data?.paymentStatus]);
 
   const data = confirmPay.data || confirmation.data;
   const roomName = data && "roomName" in data && data.roomName

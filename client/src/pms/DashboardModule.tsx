@@ -39,6 +39,7 @@ export default function DashboardModule({
   const utils = trpc.useUtils();
   const [selected, setSelected] = useState<BookingRow | null>(null);
   const [tab, setTab] = useState<"arrivals" | "departures" | "pending">("arrivals");
+  const [confirmCloseAll, setConfirmCloseAll] = useState(false);
 
   const refreshQuota = async () => {
     await Promise.all([
@@ -57,6 +58,14 @@ export default function DashboardModule({
   const updateQuota = trpc.roomAvailability.updateMaxSalesQuantity.useMutation({
     onSuccess: async () => {
       toast.success("今晚配額已更新");
+      await refreshQuota();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const closeAll = trpc.roomAvailability.closeAllToday.useMutation({
+    onSuccess: async () => {
+      toast.success("全館今日已關房");
+      setConfirmCloseAll(false);
       await refreshQuota();
     },
     onError: error => toast.error(error.message),
@@ -100,11 +109,17 @@ export default function DashboardModule({
       </div>
 
       <PmsCard className="p-5">
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-lg font-semibold text-slate-900">今晚房態快控</h3>
             <p className="text-sm text-slate-500">一鍵開房／關房，並可即時調整今晚配額。</p>
           </div>
+          <button
+            className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500"
+            onClick={() => setConfirmCloseAll(true)}
+          >
+            全館今日一鍵滿房
+          </button>
         </div>
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {tonightRooms.map(room => {
@@ -197,6 +212,25 @@ export default function DashboardModule({
           roomName={roomName(selected.roomTypeId)}
           onClose={() => setSelected(null)}
         />
+      ) : null}
+
+      {confirmCloseAll ? (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 px-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <p className="text-lg font-semibold text-slate-900">確認全館今日滿房？</p>
+            <p className="mt-2 text-sm leading-6 text-slate-600">此操作會關閉今天所有房型的線上銷售，請再次確認。</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button className="rounded-xl border border-slate-200 px-4 py-2 text-sm" onClick={() => setConfirmCloseAll(false)}>取消</button>
+              <button
+                className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white"
+                disabled={closeAll.isPending}
+                onClick={() => closeAll.mutate({ confirm: true })}
+              >
+                確認關房
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );

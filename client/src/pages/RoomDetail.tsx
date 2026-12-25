@@ -8,6 +8,7 @@ import { Users, Maximize2, ArrowLeft, Check, ChevronLeft, ChevronRight } from "l
 import { useState, useRef } from "react";
 import BookingCalendar from "@/components/BookingCalendar";
 import QueryErrorState from "@/components/QueryErrorState";
+import { HOTEL_LINE_URL } from "@/lib/hotel-contact";
 
 export default function RoomDetail() {
   const [, params] = useRoute("/rooms/:id");
@@ -28,7 +29,7 @@ export default function RoomDetail() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center text-muted-foreground">載入中...</div>
         </div>
@@ -38,7 +39,7 @@ export default function RoomDetail() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center">
             <h2 className="text-2xl font-bold text-foreground mb-4">找不到此房型</h2>
@@ -102,7 +103,7 @@ export default function RoomDetail() {
   };
 
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       {/* Back Button */}
       <div className="container mx-auto py-6">
         <Link href="/rooms">
@@ -124,7 +125,7 @@ export default function RoomDetail() {
             onTouchEnd={handleTouchEnd}
           >
             <img
-              src={images[currentImageIndex] || "/placeholder-room.jpg"}
+              src={images[currentImageIndex] || "/images/rooms/01_double_king.jpg"}
               alt={`${room.name} ${currentImageIndex + 1}`}
               className="w-full h-full object-cover transition-opacity duration-300"
             />
@@ -260,7 +261,7 @@ export default function RoomDetail() {
 
           {/* Right Column - Booking */}
           <div className="space-y-6">
-            <Card className="bg-card border-border shadow-luxury sticky top-24">
+            <Card className="bg-card border-border shadow-luxury">
               <CardContent className="p-6">
                 <div className="mb-6 space-y-4">
                   <div>
@@ -281,7 +282,7 @@ export default function RoomDetail() {
                   )}
                 </div>
 
-                <Link href="/book">
+                <Link href={`/book?roomId=${room.id}`}>
                   <Button className="w-full bg-primary text-primary-foreground hover:bg-primary/90 text-lg py-6 mb-3">
                     立即訂房
                   </Button>
@@ -289,6 +290,7 @@ export default function RoomDetail() {
                 <Button
                   variant="outline"
                   className="w-full border-primary text-primary hover:bg-primary/10"
+                  onClick={() => window.open(HOTEL_LINE_URL, "_blank", "noopener,noreferrer")}
                 >
                   詢問房型
                 </Button>
@@ -305,7 +307,7 @@ export default function RoomDetail() {
                 onDateSelect={(date) => {
                   console.log('選擇的日期:', date);
                   // 滾動到訂房表單
-                  const bookingButton = document.querySelector('a[href="/book"]');
+                  const bookingButton = document.querySelector('a[href^="/book"]');
                   if (bookingButton) {
                     bookingButton.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }

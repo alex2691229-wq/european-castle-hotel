@@ -43,7 +43,7 @@ export default function Transportation() {
                     <p>
                       <span className="font-semibold">GPS 座標：</span>
                       <br />
-                      北緯 23.3045° 東經 120.2567°
+                      請以地址「{HOTEL_FULL_ADDRESS}」導航
                     </p>
                   </div>
                 </div>
@@ -93,7 +93,7 @@ export default function Transportation() {
                 </h3>
                 <ul className="space-y-2 text-muted-foreground">
                   <li>• 從台南市區出發約 15-20 分鐘車程</li>
-                  <li>• 飯店備有免費停車場（VIP 車庫）</li>
+                  <li>• 停車細節待館方確認後更新</li>
                   <li>• 鄰近{HOTEL_HIGHWAY}</li>
                   <li>• 建議使用 Google Maps 導航</li>
                 </ul>
@@ -210,20 +210,7 @@ export default function Transportation() {
                 <h3 className="text-xl font-semibold mb-2">停車資訊</h3>
                 <ul className="space-y-2 text-muted-foreground">
                   <li>
-                    • <span className="font-semibold">VIP 車庫：</span>
-                    提供給住客的專屬停車位，免費使用
-                  </li>
-                  <li>
-                    • <span className="font-semibold">地面停車場：</span>
-                    寬敞的戶外停車區域
-                  </li>
-                  <li>
-                    • <span className="font-semibold">停車費用：</span>
-                    住客免費，訪客按時計費
-                  </li>
-                  <li>
-                    • <span className="font-semibold">預約停車：</span>
-                    可提前致電預約停車位
+                    • 停車細節待館方確認後更新。如需確認車位，請透過官方 LINE 或電話聯繫櫃檯。
                   </li>
                 </ul>
               </div>
@@ -245,7 +232,7 @@ export default function Transportation() {
               <li>
                 • 點擊以下連結：
                 <a
-                  href="https://maps.google.com/?q=23.3045,120.2567"
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(HOTEL_FULL_ADDRESS)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-primary hover:underline ml-1"

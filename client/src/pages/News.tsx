@@ -15,7 +15,7 @@ export default function News() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center text-muted-foreground">載入中...</div>
         </div>
@@ -48,7 +48,7 @@ export default function News() {
   };
 
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       {/* Hero Section */}
       <section className="relative h-96 flex items-center justify-center">
         <div className="absolute inset-0">
@@ -125,11 +125,9 @@ export default function News() {
                       </p>
 
                       {/* Read More Link */}
-                      <Link href={`/news/${item.id}`}>
-                        <a className="inline-flex items-center text-primary hover:text-primary/80 font-semibold">
-                          閱讀更多
-                          <span className="ml-2">→</span>
-                        </a>
+                      <Link href={`/news/${item.id}`} className="inline-flex items-center text-primary hover:text-primary/80 font-semibold">
+                        閱讀更多
+                        <span className="ml-2">→</span>
                       </Link>
                     </CardContent>
                   </div>

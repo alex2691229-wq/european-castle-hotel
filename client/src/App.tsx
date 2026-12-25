@@ -42,7 +42,7 @@ function Router() {
   return (
     <>
       {!hideChrome && <Navbar />}
-      <div className={hideChrome ? "" : "pt-20"}>
+      <div className={hideChrome ? "" : "pt-20 pb-36"}>
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/login" component={Login} />
@@ -61,6 +61,7 @@ function Router() {
           <Route path="/facilities" component={Facilities} />
           <Route path="/location" component={Location} />
           <Route path="/admin/availability" component={Admin} />
+          <Route path="/admin/calendar" component={Admin} />
           <Route path="/admin/quick-close" component={Admin} />
           <Route path="/admin/bookings/:id" component={Admin} />
           <Route path="/admin/bookings" component={Admin} />

@@ -12,19 +12,26 @@ export function ReconciliationReport() {
 }
 
 function ReconciliationReportContent() {
+  useEffect(() => {
+    document.body.classList.add("pms-body");
+    return () => document.body.classList.remove("pms-body");
+  }, []);
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
 
-  // 設置默認日期範圍（過去 30 天）
+  // 預設含過去 30 天與未來入住，避免只看得到已入住訂單
   useEffect(() => {
-    const today = new Date();
-    const thirtyDaysAgo = new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000);
-    
-    setEndDate(today.toISOString().split('T')[0]);
-    setStartDate(thirtyDaysAgo.toISOString().split('T')[0]);
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" });
+    const start = new Date(`${today}T00:00:00+08:00`);
+    start.setDate(start.getDate() - 30);
+    const end = new Date(`${today}T00:00:00+08:00`);
+    end.setDate(end.getDate() + 180);
+    setStartDate(start.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }));
+    setEndDate(end.toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }));
   }, []);
 
+  const roomsQuery = trpc.roomTypes.listAdmin.useQuery();
   const { data: report, isLoading } = trpc.bookings.reconciliationReport.useQuery(
     {
       startDate,
@@ -52,12 +59,18 @@ function ReconciliationReportContent() {
 
   const getStatusLabel = (status: string) => {
     const labels: Record<string, string> = {
-      pending: '⏳ 待確認',
-      confirmed: '✓ 已確認',
-      paid_pending: '💳 已匯款',
-      paid: '✅ 已付款',
-      completed: '🎉 已完成',
-      cancelled: '❌ 已取消',
+      pending: '待確認',
+      pending_confirmation: '待確認',
+      confirmed: '已確認',
+      paid_pending: '已匯款',
+      pending_payment: '待付款',
+      paid: '已付款',
+      checked_in: '已入住',
+      completed: '已完成',
+      cancelled: '已取消',
+      expired: '已逾期',
+      refunded: '已退款',
+      cash_on_site: '現場付款',
     };
     return labels[status] || status;
   };
@@ -65,21 +78,28 @@ function ReconciliationReportContent() {
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
       pending: 'bg-yellow-100 text-yellow-800',
+      pending_confirmation: 'bg-yellow-100 text-yellow-800',
       confirmed: 'bg-blue-100 text-blue-800',
       paid_pending: 'bg-purple-100 text-purple-800',
+      pending_payment: 'bg-purple-100 text-purple-800',
       paid: 'bg-green-100 text-green-800',
+      checked_in: 'bg-emerald-100 text-emerald-800',
       completed: 'bg-emerald-100 text-emerald-800',
       cancelled: 'bg-red-100 text-red-800',
+      expired: 'bg-gray-100 text-gray-800',
+      refunded: 'bg-gray-100 text-gray-800',
+      cash_on_site: 'bg-green-100 text-green-800',
     };
     return colors[status] || 'bg-gray-100 text-gray-800';
   };
 
+  const roomName = (roomTypeId: number) => roomsQuery.data?.find(room => room.id === roomTypeId)?.name || `房型 #${roomTypeId}`;
   const filteredBookings = selectedStatus === 'all' 
     ? report.bookings 
     : report.bookings.filter(b => b.status === selectedStatus);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-8">
+    <div className="min-h-screen bg-gray-50 p-8 text-gray-900">
       <div className="max-w-7xl mx-auto">
         <h1 className="text-3xl font-bold text-gray-900 mb-8">📊 每日對帳報表</h1>
 
@@ -94,7 +114,7 @@ function ReconciliationReportContent() {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 focus:border-transparent focus:ring-2 focus:ring-yellow-500"
               />
             </div>
             <div>
@@ -105,7 +125,7 @@ function ReconciliationReportContent() {
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 focus:border-transparent focus:ring-2 focus:ring-yellow-500"
               />
             </div>
             <div>
@@ -115,7 +135,7 @@ function ReconciliationReportContent() {
               <select
                 value={selectedStatus}
                 onChange={(e) => setSelectedStatus(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent"
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-900 focus:border-transparent focus:ring-2 focus:ring-yellow-500"
               >
                 <option value="all">全部訂房</option>
                 <option value="pending">待確認</option>
@@ -124,6 +144,7 @@ function ReconciliationReportContent() {
                 <option value="paid">已付款</option>
                 <option value="completed">已完成</option>
                 <option value="cancelled">已取消</option>
+                <option value="expired">已逾期</option>
               </select>
             </div>
           </div>
@@ -211,7 +232,7 @@ function ReconciliationReportContent() {
                     <tr key={booking.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 text-sm font-medium text-gray-900">#{booking.id}</td>
                       <td className="px-6 py-4 text-sm text-gray-600">{booking.guestName}</td>
-                      <td className="px-6 py-4 text-sm text-gray-600">{booking.roomTypeId}</td>
+                      <td className="px-6 py-4 text-sm text-gray-600">{roomName(booking.roomTypeId)}</td>
                       <td className="px-6 py-4 text-sm text-gray-600">
                         {new Date(booking.checkInDate).toLocaleDateString('zh-TW')}
                       </td>

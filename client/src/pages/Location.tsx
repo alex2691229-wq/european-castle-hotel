@@ -22,7 +22,7 @@ export default function Location() {
   };
 
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       {/* Hero Section */}
       <section className="relative h-96 flex items-center justify-center">
         <div className="absolute inset-0">
@@ -134,7 +134,7 @@ export default function Location() {
                   <div className="pt-4 border-t border-border">
                     <p className="text-sm">
                       <span className="font-semibold text-foreground">停車資訊：</span>
-                      每間客房皆配備獨立車庫，無需擔心停車問題
+                      停車細節待館方確認後更新
                     </p>
                   </div>
                 </div>
@@ -209,7 +209,7 @@ export default function Location() {
                   <h3 className="text-lg font-bold text-foreground mb-2">新營太子宮</h3>
                   <p className="text-sm text-muted-foreground mb-2">車程約15分鐘</p>
                   <p className="text-sm text-muted-foreground">
-                    品嚐道地台南小吃與在地美食的最佳選擇
+                    景點介紹待館方確認後更新
                   </p>
                 </CardContent>
               </Card>

@@ -4,7 +4,7 @@ import { HOTEL_NAME } from "@/lib/hotel-contact";
 
 export default function BookingTracking() {
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       <section className="py-16">
         <div className="container mx-auto px-4 max-w-2xl">
           <h1 className="text-3xl md:text-4xl font-bold text-foreground mb-4 text-center">

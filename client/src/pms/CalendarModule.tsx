@@ -217,14 +217,21 @@ function CellEditor({
         <PmsButton
           className="w-full"
           disabled={batch.isPending}
-          onClick={() => batch.mutate({
-            roomTypeIds: [roomTypeId],
-            dates: [date],
-            isAvailable: open,
-            maxSalesQuantity: quota,
-            ...(isWeekendNight(date) ? { weekendPrice: Number(price) } : { weekdayPrice: Number(price) }),
-            reason: open ? "恢復開房" : "櫃檯關房",
-          })}
+          onClick={() => {
+            const nextPrice = Number(price);
+            if (!Number.isFinite(nextPrice) || nextPrice <= 0) {
+              toast.error("請輸入有效當日房價");
+              return;
+            }
+            batch.mutate({
+              roomTypeIds: [roomTypeId],
+              dates: [date],
+              isAvailable: open,
+              maxSalesQuantity: quota,
+              ...(isWeekendNight(date) ? { weekendPrice: nextPrice } : { weekdayPrice: nextPrice }),
+              reason: open ? "恢復開房" : "櫃檯關房",
+            });
+          }}
         >
           儲存當日設定
         </PmsButton>

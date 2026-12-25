@@ -25,7 +25,7 @@ export default function StickyBookingCta() {
     };
   }, [location]);
 
-  if (location.startsWith("/book") || !visible) return null;
+  if (location.startsWith("/book") || location.startsWith("/contact") || location.startsWith("/rooms/") || !visible) return null;
 
   return (
     <div className="fixed bottom-28 right-4 z-40 flex flex-col gap-2">

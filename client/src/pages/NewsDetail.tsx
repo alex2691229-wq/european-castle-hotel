@@ -22,7 +22,7 @@ export default function NewsDetail() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center text-muted-foreground">載入中...</div>
         </div>
@@ -32,7 +32,7 @@ export default function NewsDetail() {
 
   if (!newsItem) {
     return (
-      <div className="min-h-screen bg-background pt-20">
+      <div className="min-h-screen bg-background">
         <div className="container mx-auto py-20">
           <div className="text-center">
             <p className="text-muted-foreground text-lg mb-4">文章不存在</p>
@@ -68,7 +68,7 @@ export default function NewsDetail() {
   };
 
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       {/* Hero Section */}
       {newsItem.coverImage && (
         <section className="relative h-96 flex items-center justify-center">

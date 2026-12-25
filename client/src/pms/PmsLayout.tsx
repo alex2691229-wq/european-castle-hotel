@@ -44,6 +44,15 @@ export default function PmsLayout({
     return () => document.body.classList.remove("pms-body");
   }, []);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
   const go = (next: PmsSection) => {
     setLocation(pathForSection(next));
     setDrawerOpen(false);
