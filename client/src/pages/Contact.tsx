@@ -6,7 +6,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Phone, Mail, MapPin, Clock } from "lucide-react";
 import GuestContactNotice from "@/components/GuestContactNotice";
@@ -25,32 +24,13 @@ export default function Contact() {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
 
-  const sendMessageMutation = trpc.contact.send.useMutation();
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!name || !email || !message) {
-      toast.error("請填寫所有必填欄位");
-      return;
-    }
-
-    try {
-      await sendMessageMutation.mutateAsync({
-        name,
-        email,
-        phone: phone || undefined,
-        subject: subject || undefined,
-        message,
-      });
-      toast.error("線上留言目前無法送達櫃檯，請改用 LINE 或電話聯繫。");
-    } catch (error: any) {
-      toast.error(error.message || "線上留言目前無法送達，請改用 LINE 或電話聯繫。");
-    }
+    toast.error("線上留言尚未啟用，請改用 LINE 或電話聯繫。");
   };
 
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       {/* Hero Section */}
       <section className="relative h-96 flex items-center justify-center">
         <div className="absolute inset-0">
@@ -109,7 +89,7 @@ export default function Contact() {
                         onChange={(e) => setName(e.target.value)}
                         placeholder="請輸入您的姓名"
                         className="bg-background border-border"
-                        required
+                        disabled
                       />
                     </div>
 
@@ -124,7 +104,7 @@ export default function Contact() {
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="請輸入您的 Email"
                         className="bg-background border-border"
-                        required
+                        disabled
                       />
                     </div>
 
@@ -139,6 +119,7 @@ export default function Contact() {
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="請輸入您的電話號碼"
                         className="bg-background border-border"
+                        disabled
                       />
                     </div>
 
@@ -153,6 +134,7 @@ export default function Contact() {
                         onChange={(e) => setSubject(e.target.value)}
                         placeholder="請輸入主旨"
                         className="bg-background border-border"
+                        disabled
                       />
                     </div>
 
@@ -166,7 +148,7 @@ export default function Contact() {
                         onChange={(e) => setMessage(e.target.value)}
                         placeholder="請輸入您的訊息"
                         className="bg-background border-border min-h-[150px]"
-                        required
+                        disabled
                       />
                     </div>
 
@@ -174,9 +156,9 @@ export default function Contact() {
                       type="submit"
                       size="lg"
                       className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                      disabled={sendMessageMutation.isPending}
+                      disabled
                     >
-                      {sendMessageMutation.isPending ? "送出中..." : "送出訊息"}
+                      線上留言尚未啟用
                     </Button>
                   </form>
                 </CardContent>

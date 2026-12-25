@@ -13,7 +13,7 @@ export default function QueryErrorState({
   onRetry,
 }: QueryErrorStateProps) {
   return (
-    <div className="min-h-screen bg-background pt-20">
+    <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-20 max-w-2xl">
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold text-foreground mb-3">{title}</h2>

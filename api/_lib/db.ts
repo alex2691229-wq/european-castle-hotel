@@ -115,7 +115,7 @@ async function initializeDatabase(): Promise<MySql2Database> {
           connectTimeout: 20000, // 20 seconds for Vercel cold start
           enableKeepAlive: true,
           waitForConnections: true,
-          connectionLimit: 1,
+          connectionLimit: 5,
           queueLimit: 0,
           idleTimeout: 60000,
         };

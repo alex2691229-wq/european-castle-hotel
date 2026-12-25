@@ -78,6 +78,18 @@ export default function RoomsModule() {
 
   const save = async () => {
     if (!form) return;
+    if (!form.name.trim()) {
+      toast.error("請輸入房型名稱");
+      return;
+    }
+    if (!form.description.trim()) {
+      toast.error("請輸入房型說明");
+      return;
+    }
+    if (!(Number(form.price) > 0)) {
+      toast.error("請輸入有效平日價格");
+      return;
+    }
     const payload = {
       name: form.name,
       description: form.description,

@@ -24,7 +24,7 @@ import { getCheckoutMode } from './hub/runtime.js';
 import { formatQuotaNotice, listNotificationLogs, pushCounterNotification } from './hub/line-notify.js';
 import { dispatchBookingNotifications, getNotifyConfigStatus, sendTestEmail, sendTestLinePush } from './hub/booking-notify.js';
 import { parseAndValidateImageList, isLegacyPlaceholderUrl } from './hub/image-validate.js';
-import { addDays, taipeiToday, taipeiTomorrow } from './hub/dates.js';
+import { addDays, dateFromDb, taipeiToday, taipeiTomorrow } from './hub/dates.js';
 import { getDB } from './db.js';
 import { roomTypes } from '../../drizzle/schema.js';
 import { sql } from 'drizzle-orm';
@@ -262,10 +262,10 @@ export const appRouter = router({
 
     create: adminProcedure
       .input(z.object({
-        name: z.string(),
+        name: z.string().trim().min(1, '請輸入房型名稱'),
         description: z.string().optional(),
-        capacity: z.coerce.number().optional(),
-        price: z.coerce.number().optional(),
+        capacity: z.coerce.number().int().min(1).optional(),
+        price: z.coerce.number().positive('請輸入有效平日價格'),
         weekendPrice: z.union([z.string(), z.number()]).optional(),
         amenities: z.union([z.string(), z.array(z.string())]).optional(),
         maxSalesQuantity: z.coerce.number().int().min(0).max(50).optional(),
@@ -280,11 +280,14 @@ export const appRouter = router({
           await readyHub();
           const images = input.images !== undefined ? parseAndValidateImageList(input.images) : JSON.stringify([]);
           const amenities = Array.isArray(input.amenities) ? JSON.stringify(input.amenities) : (input.amenities || '');
+          if (!input.price || input.price <= 0) {
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '請輸入有效平日價格' });
+          }
           const id = await db.createRoomType({
-            name: input?.name || 'Room',
+            name: input.name,
             description: input?.description || '',
             capacity: input?.capacity || 2,
-            price: String(input?.price || 0),
+            price: String(input.price),
             weekendPrice: input.weekendPrice !== undefined ? String(input.weekendPrice) : null,
             amenities,
             maxSalesQuantity: input.maxSalesQuantity ?? 10,
@@ -390,8 +393,8 @@ export const appRouter = router({
 
     create: adminProcedure
       .input(z.object({
-        title: z.string(),
-        content: z.string(),
+        title: z.string().trim().min(1, '請輸入消息標題'),
+        content: z.string().trim().min(1, '請輸入消息內容'),
         type: z.string(),
         image: z.string().optional(),
         isPublished: z.boolean().optional(),
@@ -469,7 +472,15 @@ export const appRouter = router({
     list: publicProcedure
       .input(z.void().optional())
       .query(async () => {
-        return await db.getAllFacilities();
+        const items = await db.getAllFacilities();
+        const seen = new Set<string>();
+        return items.filter(item => {
+          if (item.isActive === false || (item as { isActive?: boolean | number }).isActive === 0) return false;
+          const key = String(item.name || '').trim();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
       }),
   }),
 
@@ -578,7 +589,7 @@ export const appRouter = router({
           return bookingsList;
         } catch (error) {
           console.error('[Bookings] Error fetching bookings:', error);
-          return [];
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '訂單資料暫時無法載入' });
         }
       }),
 
@@ -855,9 +866,50 @@ export const appRouter = router({
       }),
 
     reconciliationReport: adminProcedure
-      .input(z.any())
-      .query(async () => {
-        return [];
+      .input(z.object({
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+      }).optional())
+      .query(async ({ input }) => {
+        await readyHub();
+        const startDate = input?.startDate || '';
+        const endDate = input?.endDate || '';
+        const all = await db.getAllBookings();
+        const bookingsInRange = all.filter(booking => {
+          const checkIn = booking.checkInDate ? dateFromDb(booking.checkInDate) : '';
+          if (startDate && checkIn < startDate) return false;
+          if (endDate && checkIn > endDate) return false;
+          return true;
+        });
+        const paidStatuses = new Set(['paid', 'confirmed', 'checked_in', 'completed', 'cash_on_site']);
+        const stats = {
+          total: bookingsInRange.length,
+          pending: 0,
+          confirmed: 0,
+          pending_payment: 0,
+          paid: 0,
+          completed: 0,
+          cancelled: 0,
+          paidAmount: 0,
+          unpaidAmount: 0,
+          totalAmount: 0,
+        };
+        for (const booking of bookingsInRange) {
+          const amount = Number(booking.totalPrice || 0);
+          const status = String(booking.status || '');
+          if (status !== 'cancelled' && status !== 'refunded' && status !== 'expired') {
+            stats.totalAmount += amount;
+          }
+          if (status === 'pending' || status === 'pending_confirmation') stats.pending += 1;
+          else if (status === 'confirmed') stats.confirmed += 1;
+          else if (status === 'pending_payment') stats.pending_payment += 1;
+          else if (status === 'paid') stats.paid += 1;
+          else if (status === 'completed' || status === 'checked_in') stats.completed += 1;
+          else if (status === 'cancelled' || status === 'refunded' || status === 'expired') stats.cancelled += 1;
+          if (paidStatuses.has(status) || booking.paymentStatus === 'paid') stats.paidAmount += amount;
+          else if (status !== 'cancelled' && status !== 'refunded' && status !== 'expired') stats.unpaidAmount += amount;
+        }
+        return { bookings: bookingsInRange, stats };
       }),
   }),
 

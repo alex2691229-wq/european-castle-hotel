@@ -28,6 +28,7 @@ export default function ContentModule() {
   const utils = trpc.useUtils();
   const [heroTitle, setHeroTitle] = useState("歐堡商務汽車旅館");
   const [heroSubtitle, setHeroSubtitle] = useState("台南新營・私人車庫／露天停車・線上即時訂房");
+  const [lineOfficialUrl, setLineOfficialUrl] = useState("https://lin.ee/70Cez8f");
   const [heroImage, setHeroImage] = useState("");
   const [savingHome, setSavingHome] = useState(false);
   const [newsForm, setNewsForm] = useState<NewsForm | null>(null);
@@ -41,6 +42,7 @@ export default function ContentModule() {
     setHeroImage(images[0] || "");
     setHeroTitle(homeQuery.data.heroTitle || "歐堡商務汽車旅館");
     setHeroSubtitle(homeQuery.data.heroSubtitle || "台南新營・私人車庫／露天停車・線上即時訂房");
+    setLineOfficialUrl(homeQuery.data.lineOfficialUrl || "https://lin.ee/70Cez8f");
   }, [homeQuery.data]);
 
   const updateHome = trpc.homeConfig.update.useMutation({
@@ -84,6 +86,7 @@ export default function ContentModule() {
         carouselImages: JSON.stringify(carousel),
         heroTitle,
         heroSubtitle,
+        lineOfficialUrl,
       });
     } finally {
       setSavingHome(false);
@@ -131,6 +134,7 @@ export default function ContentModule() {
             <PmsButton variant="secondary" onClick={() => heroInput.current?.click()}>上傳／更換主視覺</PmsButton>
             <Field label="主標題"><input className={inputClass} value={heroTitle} onChange={event => setHeroTitle(event.target.value)} /></Field>
             <Field label="副標題"><input className={inputClass} value={heroSubtitle} onChange={event => setHeroSubtitle(event.target.value)} /></Field>
+            <Field label="官方 LINE 連結"><input className={inputClass} value={lineOfficialUrl} onChange={event => setLineOfficialUrl(event.target.value)} /></Field>
             <PmsButton disabled={savingHome} onClick={saveHome}>儲存首頁設定</PmsButton>
           </div>
         </div>
@@ -209,6 +213,10 @@ export default function ContentModule() {
             <PmsButton
               className="w-full"
               onClick={() => {
+                if (!newsForm.title.trim() || !newsForm.content.trim()) {
+                  toast.error("請輸入消息標題與內容");
+                  return;
+                }
                 const payload = {
                   title: newsForm.title,
                   content: newsForm.content,

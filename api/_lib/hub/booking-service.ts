@@ -237,20 +237,24 @@ export async function createDirectBooking(input: {
   }
 }
 
+async function getRoomInTx(tx: { select: Awaited<ReturnType<typeof getDB>>['select'] }, roomTypeId: number) {
+  const rooms = await tx.select().from(roomTypes).where(sql`${roomTypes.id} = ${roomTypeId}`);
+  return rooms[0] || null;
+}
+
 export async function confirmDirectPayment(input: { orderId?: string; transactionId?: string; checkoutToken?: string }) {
   const db = await getDB();
 
-  return db.transaction(async tx => {
+  // Keep every query on the transaction connection. The pool is intentionally small
+  // (often 1 on serverless), so calling getDB() inside an open transaction deadlocks.
+  const paid = await db.transaction(async tx => {
     const lookup = input.orderId
       ? await tx.execute(sql`SELECT * FROM bookings WHERE linePayOrderId = ${input.orderId} FOR UPDATE`)
       : input.transactionId
         ? await tx.execute(sql`SELECT * FROM bookings WHERE linePayTransactionId = ${input.transactionId} FOR UPDATE`)
         : null;
     const lockedRows = lookup ? asRows<Booking>(lookup) : [];
-    let booking: Booking | null = lockedRows[0] || null;
-    if (!booking) {
-      booking = await findByOrderOrTransaction(input.orderId, input.transactionId);
-    }
+    const booking: Booking | null = lockedRows[0] || null;
     if (!booking) {
       throw new QuotaError('找不到此筆付款訂單');
     }
@@ -259,9 +263,11 @@ export async function confirmDirectPayment(input: { orderId?: string; transactio
       throw new QuotaError('付款確認憑證不正確');
     }
 
+    const room = await getRoomInTx(tx, booking.roomTypeId);
+    const roomName = room?.name || `房型 #${booking.roomTypeId}`;
+
     if (booking.status === 'paid' || booking.paymentStatus === 'paid') {
-      const room = await getRoom(booking.roomTypeId);
-      return { ...serializePublicBooking(booking), roomName: room?.name || `房型 #${booking.roomTypeId}` };
+      return { booking, roomName, alreadyPaid: true as const };
     }
 
     if (booking.status !== 'pending_payment' && booking.status !== 'expired') {
@@ -270,7 +276,6 @@ export async function confirmDirectPayment(input: { orderId?: string; transactio
 
     const expired = booking.status === 'expired' || Boolean(booking.expiresAt && new Date(booking.expiresAt).getTime() < Date.now());
     if (expired) {
-      const room = await getRoom(booking.roomTypeId);
       if (!room) throw new QuotaError('房型不存在');
       try {
         await reserveQuotaInTx(
@@ -312,24 +317,28 @@ export async function confirmDirectPayment(input: { orderId?: string; transactio
       rawCallbackJson: JSON.stringify(confirmRaw),
     }).where(sql`${paymentDetails.bookingId} = ${booking.id}`);
 
-    const room = await getRoom(booking.roomTypeId);
-    const paidBooking = { ...booking, status: 'paid' as const, paymentStatus: 'paid' as const };
-    const roomName = room?.name || `房型 #${booking.roomTypeId}`;
+    return {
+      booking: { ...booking, status: 'paid' as const, paymentStatus: 'paid' as const },
+      roomName,
+      alreadyPaid: false as const,
+    };
+  });
 
+  if (!paid.alreadyPaid) {
     await pushCounterNotification({
       eventType: 'booking_paid',
       title: 'LINE Pay 已付款',
-      bookingId: booking.id,
-      roomTypeId: booking.roomTypeId,
+      bookingId: paid.booking.id,
+      roomTypeId: paid.booking.roomTypeId,
       messageText: formatBookingNotice('LINE Pay 已付款', {
-        ...paidBooking,
-        roomName,
+        ...paid.booking,
+        roomName: paid.roomName,
       }),
     });
-    await notifyBooking(paidBooking, roomName, 'LINE Pay 已付款');
+    await notifyBooking(paid.booking, paid.roomName, 'LINE Pay 已付款');
+  }
 
-    return { ...serializePublicBooking(paidBooking), roomName };
-  });
+  return { ...serializePublicBooking(paid.booking), roomName: paid.roomName };
 }
 
 export async function cancelUnpaidBooking(bookingId: number, reason = '取消付款') {

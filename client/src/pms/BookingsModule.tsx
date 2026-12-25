@@ -28,6 +28,11 @@ export default function BookingsModule({ initialId }: { initialId?: number }) {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const initialStatus = (params.get("status") as BookingBucket) || "all";
   const [tab, setTab] = useState<BookingBucket>(TABS.some(item => item.id === initialStatus) ? initialStatus : "all");
+
+  useEffect(() => {
+    const next = (params.get("status") as BookingBucket) || "all";
+    setTab(TABS.some(item => item.id === next) ? next : "all");
+  }, [search]);
   const [query, setQuery] = useState("");
   const [checkIn, setCheckIn] = useState("");
   const bookingsQuery = trpc.bookings.list.useQuery();
@@ -165,6 +170,8 @@ export default function BookingsModule({ initialId }: { initialId?: number }) {
             if (initialId) setLocation("/admin/bookings");
           }}
         />
+      ) : selectedId && !bookingsQuery.isLoading ? (
+        <p className="text-sm text-rose-600">找不到這筆訂單，可能已刪除或尚未載入完成。</p>
       ) : null}
     </div>
   );

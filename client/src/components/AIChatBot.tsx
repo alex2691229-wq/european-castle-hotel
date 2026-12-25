@@ -96,7 +96,7 @@ export default function AIChatBot() {
       {/* Chat Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-6 right-6 w-14 h-14 bg-primary text-primary-foreground rounded-full shadow-lg hover:bg-primary/90 transition-all flex items-center justify-center z-40 hover:scale-110"
+        className="fixed bottom-6 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-all hover:scale-110 hover:bg-primary/90 sm:right-6"
         aria-label="Open chat"
       >
         {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
@@ -104,7 +104,7 @@ export default function AIChatBot() {
 
       {/* Chat Window */}
       {isOpen && (
-        <Card className="fixed bottom-24 right-6 w-96 h-[500px] bg-card border-border shadow-2xl flex flex-col z-40 rounded-lg overflow-hidden">
+        <Card className="fixed inset-x-3 bottom-24 z-50 flex h-[min(500px,calc(100vh-8rem))] w-auto flex-col overflow-hidden rounded-lg border border-border bg-[#111111] text-foreground shadow-2xl sm:inset-x-auto sm:right-6 sm:h-[500px] sm:w-96">
           {/* Header */}
           <div className="bg-primary text-primary-foreground p-4 flex items-center justify-between">
             <div>
@@ -114,7 +114,7 @@ export default function AIChatBot() {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
+          <div className="flex-1 space-y-4 overflow-y-auto bg-[#111111] p-4">
             {messages.map((message) => (
               <div
                 key={message.id}
@@ -129,11 +129,7 @@ export default function AIChatBot() {
                       : "bg-muted text-foreground rounded-bl-none border border-border"
                   }`}
                 >
-                  {message.role === "assistant" ? (
-                    <Streamdown className="text-sm">{message.content}</Streamdown>
-                  ) : (
-                    <p className="text-sm">{message.content}</p>
-                  )}
+                  <p className="text-sm whitespace-pre-wrap">{message.content}</p>
                 </div>
               </div>
             ))}
@@ -147,7 +143,7 @@ export default function AIChatBot() {
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="border-t border-border p-3 bg-card flex flex-col gap-2">
+          <div className="flex flex-col gap-2 border-t border-border bg-[#111111] p-3">
             <a
               href={HOTEL_LINE_URL}
               target="_blank"
@@ -167,7 +163,7 @@ export default function AIChatBot() {
           {/* Input */}
           <form
             onSubmit={handleSendMessage}
-            className="border-t border-border p-4 bg-card flex gap-2"
+            className="flex gap-2 border-t border-border bg-[#111111] p-4"
           >
             <Input
               type="text"

@@ -15,6 +15,7 @@ import { serveStatic } from "./vite";
 import { wsManager } from "../websocket";
 import { initializeSchedulers } from "../schedulers/reminder-scheduler";
 import { handleUpload } from "./upload";
+import blobUploadHandler from "../../api/upload";
 import { getDb } from "../db";
 import bcrypt from "bcryptjs";
 import { sign } from "./jwt";
@@ -99,8 +100,17 @@ async function startServer() {
     limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   });
   
-  // 檔案上傳路由
-  app.post('/api/upload', upload.single('file'), handleUpload);
+  // 檔案上傳路由：GET 供後台檢查登入與 Blob 設定；JSON POST 走與正式環境相同的 Blob 流程
+  app.get('/api/upload', async (req, res) => {
+    await blobUploadHandler(req as any, res as any);
+  });
+  app.post('/api/upload', (req, res, next) => {
+    const contentType = String(req.headers['content-type'] || '');
+    if (contentType.includes('application/json')) {
+      return blobUploadHandler(req as any, res as any);
+    }
+    next();
+  }, upload.single('file'), handleUpload);
   
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
